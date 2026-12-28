@@ -46,6 +46,7 @@ import com.example.rig.RigMath
 import com.example.rig.SolvedRig
 import com.example.rig.VectorPartRenderer.drawCustomBoneFallback
 import com.example.rig.VectorPartRenderer.drawVectorPart
+import com.example.ui.CanvasBackground
 import com.example.ui.theme.BoneCyan
 import com.example.ui.theme.CheckerDark
 import com.example.ui.theme.CheckerLight
@@ -75,6 +76,7 @@ fun CharacterCanvas(
     selectedBoneId: BoneId,
     selectedCustomBoneId: String?,
     cameraResetToken: Int,
+    canvasBackground: CanvasBackground = CanvasBackground.CheckerDark,
     assetStore: AssetStore,
     onSelectPart: (PartSlot) -> Unit,
     onSelectBone: (BoneId) -> Unit,
@@ -258,7 +260,11 @@ fun CharacterCanvas(
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawStudioCheckerboard(tilePx = 28f)
+            when (canvasBackground) {
+                CanvasBackground.CheckerDark -> drawStudioCheckerboard(tilePx = 28f)
+                CanvasBackground.CheckerLight -> drawCheckerboard(Color(0xFFE5E7EB), Color(0xFFFFFFFF), tilePx = 28f)
+                is CanvasBackground.Solid -> drawRect(Color(canvasBackground.colorHex))
+            }
 
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
             val rigH = (size.height * 0.68f).coerceIn(220f, size.width * 1.15f)

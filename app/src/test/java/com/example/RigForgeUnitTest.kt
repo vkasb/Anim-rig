@@ -317,4 +317,100 @@ class RigForgeUnitTest {
             0.05f,
         )
     }
+
+    @Test
+    fun partLayerOrder_leftArmBehindLegs_andLeftLegBehindRightLeg() {
+        val leftArmMax = listOf(
+            PartSlot.UPPER_ARM_L, PartSlot.LOWER_ARM_L, PartSlot.FULL_ARM_L, PartSlot.HAND_L
+        ).maxOf { it.defaultLayer }
+        val leftLegMin = listOf(
+            PartSlot.UPPER_LEG_L, PartSlot.LOWER_LEG_L, PartSlot.FULL_LEG_L, PartSlot.FOOT_L
+        ).minOf { it.defaultLayer }
+        val leftLegMax = listOf(
+            PartSlot.UPPER_LEG_L, PartSlot.LOWER_LEG_L, PartSlot.FULL_LEG_L, PartSlot.FOOT_L
+        ).maxOf { it.defaultLayer }
+        val rightLegMin = listOf(
+            PartSlot.UPPER_LEG_R, PartSlot.LOWER_LEG_R, PartSlot.FULL_LEG_R, PartSlot.FOOT_R
+        ).minOf { it.defaultLayer }
+
+        assertTrue("Left arm must be strictly behind left leg", leftArmMax < leftLegMin)
+        assertTrue("Left leg must be strictly behind right leg", leftLegMax < rightLegMin)
+        assertTrue("Right leg must be behind torso", PartSlot.FOOT_R.defaultLayer < PartSlot.TORSO.defaultLayer)
+    }
+
+    @Test
+    fun humanRestPose_legsDoNotCross_andFacePartsAlignVertically() {
+        val project = RigTemplates.createProject(StudioCategory.HUMAN)
+        val solved = RigEngine.solveRig(
+            viewRig = project.sideView,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        // Left leg stays strictly to the left of right leg along hip, knee, and ankle
+        assertTrue(solved.bones[BoneId.HIP_L]!!.end.x < solved.bones[BoneId.HIP_R]!!.end.x)
+        assertTrue(solved.bones[BoneId.UPPER_LEG_L]!!.end.x < solved.bones[BoneId.UPPER_LEG_R]!!.end.x)
+        assertTrue(solved.bones[BoneId.LOWER_LEG_L]!!.end.x < solved.bones[BoneId.LOWER_LEG_R]!!.end.x)
+
+        // Face parts vertical order: Hair (highest / lowest Y) above Eyes above Mouth above Neck/Chin
+        val hairY = solved.projectPartOrigin(project.sideView.getPart(PartSlot.HAIR)).y
+        val eyesY = solved.projectPartOrigin(project.sideView.getPart(PartSlot.EYES)).y
+        val mouthY = solved.projectPartOrigin(project.sideView.getPart(PartSlot.MOUTH)).y
+        val neckY = solved.bones[BoneId.HEAD]!!.origin.y
+        assertTrue("Hair ($hairY) should sit above Eyes ($eyesY)", hairY < eyesY)
+        assertTrue("Eyes ($eyesY) should sit above Mouth ($mouthY)", eyesY < mouthY)
+        assertTrue("Mouth ($mouthY) should sit above Chin/Neck ($neckY)", mouthY < neckY)
+    }
+
+    @Test
+    fun customBones_chainFromParentEnd_andSerializeCleanly() {
+        val cb1 = CustomBoneConfig(
+            id = "chain_1",
+            name = "Link 1",
+            parentBone = BoneId.HEAD,
+            parentCustomBoneId = null,
+            attachToParentEnd = true,
+            lengthNorm = 0.12f,
+            angleDeg = 20f,
+        )
+        val cb2 = CustomBoneConfig(
+            id = "chain_2",
+            name = "Link 2",
+            parentBone = BoneId.HEAD,
+            parentCustomBoneId = "chain_1",
+            attachToParentEnd = true,
+            lengthNorm = 0.10f,
+            angleDeg = 30f,
+        )
+        val project = RigTemplates.createProject(StudioCategory.HUMAN).updateView(ViewSide.SIDE) {
+            it.copy(customBones = listOf(cb1, cb2))
+        }
+        val solved = RigEngine.solveRig(
+            viewRig = project.sideView,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val s1 = solved.customBones.first { it.config.id == "chain_1" }
+        val s2 = solved.customBones.first { it.config.id == "chain_2" }
+        assertTrue("Link 1 must attach to HEAD.end", (s1.origin - solved.bones[BoneId.HEAD]!!.end).getDistance() < 0.5f)
+        assertTrue("Link 2 must attach to Link 1.end", (s2.origin - s1.end).getDistance() < 0.5f)
+
+        // Serialization round-trip preserves chaining metadata
+        val manifest = ManifestSerializer.buildCharacterManifestV4(project)
+        val parsed = ManifestSerializer.parseCharacterManifest(manifest.manifestJson) { null }
+        val p2 = parsed.sideView.customBones.first { it.id == "chain_2" }
+        assertEquals("chain_1", p2.parentCustomBoneId)
+        assertTrue(p2.attachToParentEnd)
+    }
 }
+

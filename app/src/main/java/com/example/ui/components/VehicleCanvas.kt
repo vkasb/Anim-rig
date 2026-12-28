@@ -39,6 +39,7 @@ import com.example.model.WheelStyle
 import com.example.rig.VehicleRenderer.drawProceduralBodyPlaceholder
 import com.example.rig.VehicleRenderer.drawProceduralRotor
 import com.example.rig.VehicleRenderer.drawProceduralWheel
+import com.example.ui.CanvasBackground
 import com.example.ui.VehicleTab
 import com.example.ui.theme.BoneCyan
 import com.example.ui.theme.PartAmber
@@ -54,6 +55,7 @@ fun VehicleCanvas(
     driveSpeed: Float,
     showVisuals: Boolean,
     cameraResetToken: Int,
+    canvasBackground: CanvasBackground = CanvasBackground.CheckerDark,
     assetStore: AssetStore,
     onSelectWheel: (String) -> Unit,
     onMoveWheel: (id: String, xNorm: Float, yNorm: Float) -> Unit,
@@ -182,7 +184,11 @@ fun VehicleCanvas(
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawStudioCheckerboard(tilePx = 28f)
+            when (canvasBackground) {
+                CanvasBackground.CheckerDark -> drawStudioCheckerboard(tilePx = 28f)
+                CanvasBackground.CheckerLight -> drawCheckerboard(Color(0xFFE5E7EB), Color(0xFFFFFFFF), tilePx = 28f)
+                is CanvasBackground.Solid -> drawRect(Color(canvasBackground.colorHex))
+            }
 
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
             val bodyImg = assetStore.loadImageBitmap(vehicle.bodyAssetId)

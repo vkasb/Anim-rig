@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,12 +26,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LinearScale
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AssetStore
@@ -69,17 +67,16 @@ import com.example.model.BoneId
 import com.example.model.EditMode
 import com.example.model.PartSlot
 import com.example.model.ViewSide
+import com.example.ui.components.BackgroundColorDialog
 import com.example.ui.components.CanvasOverlayXSlider
 import com.example.ui.components.CanvasOverlayYSlider
 import com.example.ui.components.CategoryPickerDialog
 import com.example.ui.components.CharacterCanvas
 import com.example.ui.components.ExtraBonesPanel
-import com.example.ui.components.PackSettingsPanel
 import com.example.ui.components.PartsPanel
 import com.example.ui.components.StudioBottomDock
 import com.example.ui.components.StudioTogglePill
 import com.example.ui.components.VehicleCanvas
-import com.example.ui.components.VehicleWorkbenchPanel
 import com.example.ui.theme.BoneCyan
 import com.example.ui.theme.PartAmber
 import com.example.ui.theme.StatusEmerald
@@ -176,56 +173,63 @@ fun StudioScreen(
         }
     }
 
-    if (state.showPackSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = viewModel::dismissPackSheet,
-            sheetState = sheetState,
-            containerColor = StudioSurface,
-        ) {
-            if (state.activeCategory.isCharacter) {
-                PackSettingsPanel(
-                    project = state.activeCharacter,
-                    scene = state.sceneConfig,
-                    estimatedBytes = state.estimatedPackBytes,
-                    onUpdateMeta = viewModel::updateCharacterMeta,
-                    onApplyTemplate = viewModel::applyTemplatePreset,
-                    onMirrorView = {},
-                    onExportCharacterZip = { onExportZip(false) },
-                    onShareCharacterZip = { onShareZip(false) },
-                    onImportZip = onImportZip,
-                    onPreviewManifest = viewModel::openManifestPreview,
-                    onUpdateScene = viewModel::updateScene,
-                    onUploadSceneBg = { onPickImage(PendingImageTarget.SCENE_BG) },
-                    onExportSceneZip = { onExportZip(true) },
+    if (state.showBgColorDialog) {
+        BackgroundColorDialog(
+            current = state.canvasBackground,
+            onSelect = viewModel::setCanvasBackground,
+            onDismiss = viewModel::dismissBgColorDialog,
+        )
+    }
+
+    if (state.showExportDialog) {
+        val currentName = if (state.activeCategory.isCharacter) state.activeCharacter.name else state.vehicleProject.name
+        var exportName by remember(state.showExportDialog, currentName) { mutableStateOf(currentName) }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissExportDialog,
+            containerColor = StudioSurfaceElevated,
+            title = {
+                Text(
+                    text = "Export ZIP",
+                    color = StatusEmerald,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                 )
-            } else {
-                VehicleWorkbenchPanel(
-                    vehicle = state.vehicleProject,
-                    activeTab = state.vehicleTab,
-                    selectedWheel = state.selectedWheel,
-                    driveSpeed = state.vehicleDriveSpeed,
-                    estimatedBytes = state.estimatedPackBytes,
-                    onSelectTab = viewModel::selectVehicleTab,
-                    onUpdateName = viewModel::updateVehicleMeta,
-                    onUploadBodyPng = { onPickImage(PendingImageTarget.VEHICLE_BODY) },
-                    onClearBodyPng = viewModel::clearVehicleBodyPng,
-                    onUploadRotorPng = { onPickImage(PendingImageTarget.VEHICLE_ROTOR) },
-                    onClearRotorPng = viewModel::clearVehicleRotorPng,
-                    onUpdateRotor = viewModel::updateRotor,
-                    onAddWheel = viewModel::addWheel,
-                    onSelectWheel = viewModel::selectWheel,
-                    onUpdateWheel = viewModel::updateWheel,
-                    onDeleteWheel = viewModel::deleteWheel,
-                    onUploadWheelCustomPng = { onPickImage(PendingImageTarget.VEHICLE_WHEEL) },
-                    onSetDriveSpeed = viewModel::setVehicleDriveSpeed,
-                    onExportZip = { onExportZip(false) },
-                    onShareZip = { onShareZip(false) },
-                    onImportZip = onImportZip,
-                    onPreviewJson = viewModel::openManifestPreview,
+            },
+            text = {
+                OutlinedTextField(
+                    value = exportName,
+                    onValueChange = { exportName = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("export_name_input"),
                 )
-            }
-        }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = exportName.trim().ifEmpty { currentName }
+                        if (state.activeCategory.isCharacter) {
+                            viewModel.updateCharacterMeta(name = trimmed)
+                        } else {
+                            viewModel.updateVehicleMeta(trimmed)
+                        }
+                        viewModel.dismissExportDialog()
+                        onExportZip(false)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusEmerald, contentColor = StudioObsidian),
+                    modifier = Modifier.testTag("confirm_export_zip_button"),
+                ) {
+                    Text("Export")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissExportDialog) {
+                    Text("Cancel", color = StudioTextSecondary)
+                }
+            },
+        )
     }
 
     if (state.showPartsSheet && state.activeCategory.isCharacter) {
@@ -278,7 +282,7 @@ fun StudioScreen(
                         customBones = state.activeViewRig.customBones,
                         selectedCustomBoneId = state.selectedCustomBoneId,
                         onSelectCustomBone = viewModel::selectCustomBone,
-                        onAddBone = viewModel::addCustomBone,
+                        onAddBone = { name, parent -> viewModel.addCustomBone(name, parent, null, true) },
                         onDeleteBone = viewModel::deleteCustomBone,
                         onUpdateSelected = { fn ->
                             state.selectedCustomBoneId?.let { viewModel.updateCustomBone(it, pushUndo = false, fn) }
@@ -292,8 +296,12 @@ fun StudioScreen(
     }
 
     if (state.showAddBoneDialog) {
-        var boneName by remember { mutableStateOf("Tail") }
-        var parentBone by remember { mutableStateOf(BoneId.TORSO) }
+        val defaultParentCustomId = state.selectedCustomBoneId
+        val defaultParentStd = state.selectedCustomBone?.parentBone ?: state.selectedBoneId
+        var boneName by remember(state.showAddBoneDialog) { mutableStateOf("") }
+        var parentCustomId by remember(state.showAddBoneDialog, defaultParentCustomId) { mutableStateOf(defaultParentCustomId) }
+        var parentBone by remember(state.showAddBoneDialog, defaultParentStd) { mutableStateOf(defaultParentStd) }
+
         AlertDialog(
             onDismissRequest = viewModel::dismissAddBoneDialog,
             containerColor = StudioSurfaceElevated,
@@ -310,12 +318,26 @@ fun StudioScreen(
                             .testTag("new_bone_name_input"),
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(state.activeViewRig.customBones, key = { it.id }) { cb ->
+                            StudioTogglePill(
+                                label = cb.name,
+                                checked = parentCustomId == cb.id,
+                                accent = StatusViolet,
+                                onToggle = {
+                                    parentCustomId = cb.id
+                                    parentBone = cb.parentBone
+                                },
+                            )
+                        }
                         items(BoneId.entries) { b ->
                             StudioTogglePill(
                                 label = b.shortCode,
-                                checked = parentBone == b,
-                                accent = StatusViolet,
-                                onToggle = { parentBone = b },
+                                checked = parentCustomId == null && parentBone == b,
+                                accent = BoneCyan,
+                                onToggle = {
+                                    parentCustomId = null
+                                    parentBone = b
+                                },
                             )
                         }
                     }
@@ -324,7 +346,12 @@ fun StudioScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.addCustomBone(boneName, parentBone)
+                        viewModel.addCustomBone(
+                            name = boneName.ifBlank { "Bone ${state.activeViewRig.customBones.size + 1}" },
+                            parentBone = parentBone,
+                            parentCustomBoneId = parentCustomId,
+                            attachToParentEnd = true,
+                        )
                         viewModel.dismissAddBoneDialog()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = StatusViolet, contentColor = StudioObsidian),
@@ -413,6 +440,7 @@ private fun FullHeightCanvasStage(
                 selectedBoneId = state.selectedBoneId,
                 selectedCustomBoneId = state.selectedCustomBoneId,
                 cameraResetToken = state.cameraResetToken,
+                canvasBackground = state.canvasBackground,
                 assetStore = assetStore,
                 onSelectPart = viewModel::selectPart,
                 onSelectBone = viewModel::selectBone,
@@ -430,6 +458,7 @@ private fun FullHeightCanvasStage(
                 driveSpeed = state.vehicleDriveSpeed,
                 showVisuals = state.showPngs,
                 cameraResetToken = state.cameraResetToken,
+                canvasBackground = state.canvasBackground,
                 assetStore = assetStore,
                 onSelectWheel = viewModel::selectWheel,
                 onMoveWheel = { id, x, y -> viewModel.updateWheel(id) { it.copy(xNorm = x, yNorm = y) } },
@@ -461,14 +490,18 @@ private fun FullHeightCanvasStage(
                 .padding(top = 62.dp, bottom = 12.dp, end = 10.dp),
         )
 
-        // Left Overlay: ICON-ONLY floating vertical toolbar (NO text labels)
+        // Left Overlay: ICON-ONLY vertical toolbar (Bone, PNG, Undo, Redo, Background Color, Direct Export)
+        val bgIconTint = when (val bg = state.canvasBackground) {
+            is CanvasBackground.Solid -> Color(bg.colorHex)
+            else -> BoneCyan
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .statusBarsPadding()
                 .padding(top = 62.dp, bottom = 12.dp, start = 8.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (state.activeCategory.isCharacter) {
@@ -510,28 +543,20 @@ private fun FullHeightCanvasStage(
                 )
             }
             CanvasIconButton(
-                icon = Icons.Filled.CenterFocusStrong,
-                contentDescription = "Reset Zoom",
-                active = false,
-                accent = BoneCyan,
-                onClick = viewModel::requestCameraReset,
-                testTag = "reset_camera_button",
-            )
-            CanvasIconButton(
-                icon = Icons.Filled.Apps,
-                contentDescription = "Category",
-                active = false,
-                accent = BoneCyan,
-                onClick = viewModel::openCategoryPicker,
-                testTag = "open_category_picker_button",
+                icon = Icons.Filled.Palette,
+                contentDescription = "Background Color",
+                active = state.canvasBackground is CanvasBackground.Solid,
+                accent = bgIconTint,
+                onClick = viewModel::openBgColorDialog,
+                testTag = "background_color_button",
             )
             CanvasIconButton(
                 icon = Icons.Filled.Archive,
                 contentDescription = stringResource(R.string.action_export_zip),
                 active = true,
                 accent = StatusEmerald,
-                onClick = viewModel::openPackSheet,
-                testTag = "open_pack_sheet_button",
+                onClick = viewModel::openExportDialog,
+                testTag = "open_export_dialog_button",
             )
         }
     }

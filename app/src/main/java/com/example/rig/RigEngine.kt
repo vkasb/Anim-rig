@@ -137,22 +137,22 @@ object RigEngine {
         BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
         BoneId.NECK to BoneRestSpec(0.0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
         BoneId.HEAD to BoneRestSpec(0.01f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.CLAVICLE_L to BoneRestSpec(0f, -0.25f, 0.048f, 38f, pointsUp = false, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.145f, -8f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -12f, attachToParentEnd = true),
-        BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, -6f, attachToParentEnd = true),
-        BoneId.CLAVICLE_R to BoneRestSpec(0f, -0.25f, 0.048f, -38f, pointsUp = false, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.145f, 8f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, -16f, attachToParentEnd = true),
-        BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, -8f, attachToParentEnd = true),
-        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.036f, 68f, pointsUp = false),
-        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, -5f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 6f, attachToParentEnd = true),
-        BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.07f, -86f, attachToParentEnd = true),
-        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.036f, -68f, pointsUp = false),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, 5f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 8f, attachToParentEnd = true),
-        BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.07f, -86f, attachToParentEnd = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, -0.25f, 0.065f, 64f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.145f, 8f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -10f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, -4f, attachToParentEnd = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, -0.25f, 0.065f, -64f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.145f, -8f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, -10f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, -4f, attachToParentEnd = true),
+        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.044f, 78f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, 3f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.07f, -88f, attachToParentEnd = true),
+        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.044f, -78f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, -3f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.07f, -88f, attachToParentEnd = true),
     )
 
     private fun humanFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
@@ -169,11 +169,11 @@ object RigEngine {
         BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, 4f, attachToParentEnd = true),
         BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
         BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.06f, 80f, pointsUp = false),
-        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, 2f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, 3f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
         BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.06f, 25f, attachToParentEnd = true),
         BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.06f, -80f, pointsUp = false),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, -2f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, -3f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
         BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.06f, -25f, attachToParentEnd = true),
     )
@@ -463,28 +463,50 @@ object RigEngine {
             )
         }
 
-        val solvedCustom = viewRig.customBones.mapIndexed { index, cb ->
-            val parent = solved[cb.parentBone] ?: solved[BoneId.ROOT]!!
+        val cbById = viewRig.customBones.associateBy { it.id }
+        val resolvedCustom = LinkedHashMap<String, WorldCustomBoneTransform>(viewRig.customBones.size)
+        val resolving = mutableSetOf<String>()
+
+        fun resolveCustom(cb: CustomBoneConfig, index: Int): WorldCustomBoneTransform {
+            resolvedCustom[cb.id]?.let { return it }
+            if (!resolving.add(cb.id)) {
+                val fallback = solved[cb.parentBone] ?: solved[BoneId.ROOT]!!
+                return WorldCustomBoneTransform(cb, fallback.end, fallback.end, fallback.worldFrameAngleDeg, fallback.worldFrameAngleDeg, 0f, cb.lengthNorm * rigHeightPx * cb.scale)
+            }
+            val parentCustom = cb.parentCustomBoneId?.let { cbById[it] }?.takeIf { it.id != cb.id }
+            val (parentAnchor, parentAngle) = if (parentCustom != null) {
+                val parentIdx = viewRig.customBones.indexOfFirst { it.id == parentCustom.id }.coerceAtLeast(0)
+                val pSolved = resolveCustom(parentCustom, parentIdx)
+                (if (cb.attachToParentEnd) pSolved.end else pSolved.origin) to pSolved.worldFrameAngleDeg
+            } else {
+                val pStd = solved[cb.parentBone] ?: solved[BoneId.ROOT]!!
+                (if (cb.attachToParentEnd) pStd.end else pStd.origin) to pStd.worldFrameAngleDeg
+            }
             val localAttach = Offset(cb.offsetXNorm * rigHeightPx, cb.offsetYNorm * rigHeightPx)
-            val origin = parent.origin + RigMath.rotate(localAttach, parent.worldFrameAngleDeg)
+            val origin = parentAnchor + RigMath.rotate(localAttach, parentAngle)
             val sway = if (applyAnimation && cb.swayAmountDeg != 0f) {
                 sin((timeSec * cb.swaySpeed * 2.0 * PI) + index * 0.7).toFloat() * cb.swayAmountDeg
             } else {
                 0f
             }
-            val worldAngle = parent.worldFrameAngleDeg + cb.angleDeg + sway
+            val worldAngle = parentAngle + cb.angleDeg + sway
             val lenPx = cb.lengthNorm * rigHeightPx * cb.scale
             val end = origin + RigMath.rotate(Offset(0f, lenPx), worldAngle)
-            WorldCustomBoneTransform(
+            val result = WorldCustomBoneTransform(
                 config = cb,
                 origin = origin,
                 end = end,
                 worldFrameAngleDeg = worldAngle,
-                parentFrameAngleDeg = parent.worldFrameAngleDeg,
+                parentFrameAngleDeg = parentAngle,
                 swayDeg = sway,
                 lengthPx = lenPx,
             )
+            resolving.remove(cb.id)
+            resolvedCustom[cb.id] = result
+            return result
         }
+
+        val solvedCustom = viewRig.customBones.mapIndexed { index, cb -> resolveCustom(cb, index) }
 
         return SolvedRig(
             rigHeightPx = rigHeightPx,

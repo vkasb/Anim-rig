@@ -90,25 +90,25 @@ object VectorPartRenderer {
 
             PartSlot.HAIR -> {
                 val path = Path().apply {
-                    moveTo(left + w * 0.08f, top + h * 0.62f)
+                    moveTo(left + w * 0.06f, top + h * 0.68f)
                     cubicTo(
-                        left + w * 0.04f, top + h * 0.02f,
-                        left + w * 0.96f, top + h * 0.02f,
-                        left + w * 0.92f, top + h * 0.58f,
+                        left + w * 0.02f, top + h * 0.04f,
+                        left + w * 0.98f, top + h * 0.04f,
+                        left + w * 0.92f, top + h * 0.52f,
                     )
                     if (isFront) {
                         cubicTo(
-                            left + w * 0.72f, top + h * 0.28f,
-                            left + w * 0.28f, top + h * 0.30f,
-                            left + w * 0.08f, top + h * 0.62f,
+                            left + w * 0.72f, top + h * 0.32f,
+                            left + w * 0.28f, top + h * 0.32f,
+                            left + w * 0.06f, top + h * 0.68f,
                         )
                     } else {
                         cubicTo(
-                            left + w * 0.72f, top + h * 0.28f,
-                            left + w * 0.38f, top + h * 0.34f,
-                            left + w * 0.26f, top + h * 0.72f,
+                            left + w * 0.72f, top + h * 0.30f,
+                            left + w * 0.34f, top + h * 0.36f,
+                            left + w * 0.24f, top + h * 0.74f,
                         )
-                        lineTo(left + w * 0.08f, top + h * 0.62f)
+                        lineTo(left + w * 0.06f, top + h * 0.68f)
                     }
                     close()
                 }
@@ -118,37 +118,39 @@ object VectorPartRenderer {
 
             PartSlot.EYES -> {
                 val eyeScaleY = (1f - animPose.blinkAmount * 0.88f).coerceAtLeast(0.12f)
-                val eyeH = h * 0.68f * eyeScaleY
-                val eyeY = top + (h - eyeH) * 0.5f - h * 0.25f
+                val eyeH = h * 0.78f * eyeScaleY
+                val eyeY = cy - eyeH * 0.5f
                 if (isFront) {
-                    val ew = w * 0.22f
-                    drawOval(Color.White, Offset(cx - w * 0.28f, eyeY), Size(ew, eyeH))
+                    val ew = w * 0.24f
+                    drawOval(Color.White, Offset(cx - w * 0.30f, eyeY), Size(ew, eyeH))
+                    drawOval(outline, Offset(cx - w * 0.30f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
                     drawOval(Color.White, Offset(cx + w * 0.06f, eyeY), Size(ew, eyeH))
-                    val pSize = (ew * 0.52f).coerceAtMost(eyeH)
-                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx - w * 0.16f, eyeY + eyeH * 0.5f))
-                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + w * 0.18f, eyeY + eyeH * 0.5f))
+                    drawOval(outline, Offset(cx + w * 0.06f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
+                    val pSize = (ew * 0.54f).coerceAtMost(eyeH)
+                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx - w * 0.18f, cy))
+                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + w * 0.18f, cy))
                 } else {
                     val ew = w * 0.26f
-                    drawOval(Color.White, Offset(cx + w * 0.02f, eyeY), Size(ew, eyeH))
-                    val pSize = (ew * 0.55f).coerceAtMost(eyeH)
-                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + w * 0.20f, eyeY + eyeH * 0.5f))
+                    drawOval(Color.White, Offset(cx - ew * 0.15f, eyeY), Size(ew, eyeH))
+                    drawOval(outline, Offset(cx - ew * 0.15f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
+                    val pSize = (ew * 0.54f).coerceAtMost(eyeH)
+                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + ew * 0.48f, cy))
                 }
             }
 
             PartSlot.MOUTH -> {
                 val open = animPose.talkMouthOpen
-                val my = top + h * 1.15f
-                val mx = if (isFront) cx else cx + w * 0.25f
                 if (open > 0.08f) {
+                    val mh = h * (0.28f + 0.52f * open)
                     drawOval(
                         Color(0xFF7F1D1D),
-                        Offset(mx - w * 0.22f, my - h * 0.18f * open),
-                        Size(w * 0.44f, h * 0.24f + h * 0.52f * open),
+                        Offset(cx - w * 0.24f, cy - mh * 0.5f),
+                        Size(w * 0.48f, mh),
                     )
                 } else {
                     val smile = Path().apply {
-                        moveTo(mx - w * 0.26f, my)
-                        quadraticTo(mx, my + h * 0.34f, mx + w * 0.26f, my)
+                        moveTo(cx - w * 0.28f, cy - h * 0.08f)
+                        quadraticTo(cx, cy + h * 0.32f, cx + w * 0.28f, cy - h * 0.08f)
                     }
                     drawPath(smile, Color(0xFF7C2D12), style = Stroke(strokeW * 1.15f))
                 }
@@ -165,10 +167,11 @@ object VectorPartRenderer {
 
             PartSlot.TORSO -> {
                 val shirtPath = Path().apply {
-                    moveTo(left + w * 0.10f, top + h * 0.10f)
-                    lineTo(left + w * 0.90f, top + h * 0.10f)
-                    lineTo(left + w * 0.84f, top + h * 0.94f)
-                    lineTo(left + w * 0.16f, top + h * 0.94f)
+                    moveTo(left + w * 0.16f, top + h * 0.14f)
+                    quadraticTo(left + w * 0.50f, top + h * 0.02f, left + w * 0.84f, top + h * 0.14f)
+                    quadraticTo(left + w * 0.94f, top + h * 0.18f, left + w * 0.86f, top + h * 0.94f)
+                    lineTo(left + w * 0.14f, top + h * 0.94f)
+                    quadraticTo(left + w * 0.06f, top + h * 0.18f, left + w * 0.16f, top + h * 0.14f)
                     close()
                 }
                 drawPath(shirtPath, shirt)
@@ -176,15 +179,15 @@ object VectorPartRenderer {
                 // Collar highlight
                 drawRoundRect(
                     Color.White.copy(alpha = 0.22f),
-                    Offset(cx - w * 0.20f, top + h * 0.10f),
-                    Size(w * 0.40f, h * 0.12f),
+                    Offset(cx - w * 0.18f, top + h * 0.09f),
+                    Size(w * 0.36f, h * 0.10f),
                     CornerRadius(w * 0.12f, w * 0.12f),
                 )
                 // Belt strip
                 drawRoundRect(
                     pants.copy(alpha = 0.95f),
-                    Offset(left + w * 0.15f, top + h * 0.82f),
-                    Size(w * 0.70f, h * 0.13f),
+                    Offset(left + w * 0.14f, top + h * 0.82f),
+                    Size(w * 0.72f, h * 0.13f),
                     CornerRadius(w * 0.06f, w * 0.06f),
                 )
             }

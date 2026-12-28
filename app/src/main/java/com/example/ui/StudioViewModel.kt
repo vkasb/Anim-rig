@@ -76,6 +76,12 @@ enum class PendingImageTarget {
     SCENE_BG,
 }
 
+sealed interface CanvasBackground {
+    data object CheckerDark : CanvasBackground
+    data object CheckerLight : CanvasBackground
+    data class Solid(val colorHex: Long) : CanvasBackground
+}
+
 sealed class StudioEvent {
     data class Toast(val message: String, val isError: Boolean = false) : StudioEvent()
     data class ShareZipFile(val file: File, val title: String) : StudioEvent()
@@ -110,6 +116,9 @@ data class StudioUiState(
     val wheelSpinEnabled: Boolean = true,
     val vehicleDriveSpeed: Float = 1.0f,
     val cameraResetToken: Int = 0,
+    val canvasBackground: CanvasBackground = CanvasBackground.CheckerDark,
+    val showBgColorDialog: Boolean = false,
+    val showExportDialog: Boolean = false,
     val showPackSheet: Boolean = false,
     val showPartsSheet: Boolean = false,
     val showAddBoneDialog: Boolean = false,
@@ -206,6 +215,26 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissAddBoneDialog() {
         _uiState.update { it.copy(showAddBoneDialog = false) }
+    }
+
+    fun openBgColorDialog() {
+        _uiState.update { it.copy(showBgColorDialog = true) }
+    }
+
+    fun dismissBgColorDialog() {
+        _uiState.update { it.copy(showBgColorDialog = false) }
+    }
+
+    fun setCanvasBackground(bg: CanvasBackground) {
+        _uiState.update { it.copy(canvasBackground = bg) }
+    }
+
+    fun openExportDialog() {
+        _uiState.update { it.copy(showExportDialog = true) }
+    }
+
+    fun dismissExportDialog() {
+        _uiState.update { it.copy(showExportDialog = false) }
     }
 
     fun requestCameraReset() {
@@ -467,9 +496,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         if (it.id == cbId) it.copy(offsetXNorm = 0f, offsetYNorm = 0f, angleDeg = 0f, scale = 1f, lengthNorm = 0.14f) else it
                     })
                     state.editMode == EditMode.PART_PNG -> view.updatePart(state.selectedPartSlot) {
+                        val (dxDef, dyDef) = RigTemplates.defaultSlotOffset(state.activeCategory, it.slot)
                         it.copy(
-                            offsetXNorm = 0f,
-                            offsetYNorm = 0f,
+                            offsetXNorm = dxDef,
+                            offsetYNorm = dyDef,
                             scale = 1f,
                             rotationDeg = 0f,
                             pivotX = it.slot.defaultPivotX,
@@ -865,18 +895,25 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCustomBone(name: String, parentBone: BoneId) {
+    fun addCustomBone(
+        name: String,
+        parentBone: BoneId,
+        parentCustomBoneId: String? = null,
+        attachToParentEnd: Boolean = true,
+    ) {
         val newBone = CustomBoneConfig(
             id = "cb_${UUID.randomUUID().toString().take(8)}",
-            name = name.trim().ifEmpty { "Extra Bone" },
+            name = name.trim().ifEmpty { "Bone" },
             parentBone = parentBone,
+            parentCustomBoneId = parentCustomBoneId,
+            attachToParentEnd = attachToParentEnd,
             lengthNorm = 0.14f,
             layerOffset = 1,
-            swayAmountDeg = 6f,
-            swaySpeed = 1.2f,
+            swayAmountDeg = 0f,
+            swaySpeed = 1.0f,
         )
         mutateActiveCharacter(pushUndo = true) { project ->
-            project.updateView(_uiState.value.activeView) { view ->
+            project.updateView(ViewSide.SIDE) { view ->
                 view.copy(customBones = view.customBones + newBone)
             }
         }
@@ -885,7 +922,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateCustomBone(id: String, pushUndo: Boolean = false, transform: (CustomBoneConfig) -> CustomBoneConfig) {
         mutateActiveCharacter(pushUndo = pushUndo) { project ->
-            project.updateView(_uiState.value.activeView) { view ->
+            project.updateView(ViewSide.SIDE) { view ->
                 view.copy(customBones = view.customBones.map { if (it.id == id) transform(it) else it })
             }
         }
@@ -897,8 +934,23 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteCustomBone(id: String) {
         mutateActiveCharacter(pushUndo = true) { project ->
-            project.updateView(_uiState.value.activeView) { view ->
-                view.copy(customBones = view.customBones.filterNot { it.id == id })
+            project.updateView(ViewSide.SIDE) { view ->
+                val removed = view.customBones.firstOrNull { it.id == id }
+                view.copy(
+                    customBones = view.customBones
+                        .filterNot { it.id == id }
+                        .map { cb ->
+                            if (cb.parentCustomBoneId == id && removed != null) {
+                                cb.copy(
+                                    parentBone = removed.parentBone,
+                                    parentCustomBoneId = removed.parentCustomBoneId,
+                                    attachToParentEnd = removed.attachToParentEnd,
+                                )
+                            } else {
+                                cb
+                            }
+                        },
+                )
             }
         }
         _uiState.update {

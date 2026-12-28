@@ -130,6 +130,8 @@ object ManifestSerializer {
                 put("id", cb.id)
                 put("name", cb.name)
                 put("parentBone", cb.parentBone.name)
+                if (!cb.parentCustomBoneId.isNullOrBlank()) put("parentCustomBoneId", cb.parentCustomBoneId)
+                put("attachToParentEnd", cb.attachToParentEnd)
                 put("offsetXNorm", round4(cb.offsetXNorm))
                 put("offsetYNorm", round4(cb.offsetYNorm))
                 put("lengthNorm", round4(cb.lengthNorm))
@@ -242,6 +244,8 @@ object ManifestSerializer {
                     id = cObj.optString("id", "cb_$i"),
                     name = cObj.optString("name", "Extra Bone"),
                     parentBone = parent,
+                    parentCustomBoneId = cObj.optString("parentCustomBoneId", "").takeIf { it.isNotBlank() },
+                    attachToParentEnd = cObj.optBoolean("attachToParentEnd", false),
                     offsetXNorm = cObj.optDouble("offsetXNorm", 0.0).toFloat(),
                     offsetYNorm = cObj.optDouble("offsetYNorm", 0.0).toFloat(),
                     lengthNorm = cObj.optDouble("lengthNorm", 0.14).toFloat(),
