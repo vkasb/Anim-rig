@@ -235,5 +235,86 @@ class RigForgeUnitTest {
             (torsoAfter.origin - solvedBefore.bones[BoneId.TORSO]!!.origin).getDistance() < 0.5f,
         )
     }
-}
 
+    @Test
+    fun rigEngine_connectorBonesChainShouldersAndHipsWithoutSpinningLimbs() {
+        val base = RigTemplates.createProject(StudioCategory.HUMAN).sideView
+        val solvedBefore = RigEngine.solveRig(
+            viewRig = base,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        // Verify initial zero-gap continuity on both shoulders and hips
+        val torsoEnd = solvedBefore.bones[BoneId.TORSO]!!.end
+        assertTrue((solvedBefore.bones[BoneId.CLAVICLE_L]!!.origin - torsoEnd).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.CLAVICLE_R]!!.origin - torsoEnd).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.UPPER_ARM_L]!!.origin - solvedBefore.bones[BoneId.CLAVICLE_L]!!.end).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.UPPER_ARM_R]!!.origin - solvedBefore.bones[BoneId.CLAVICLE_R]!!.end).getDistance() < 0.5f)
+
+        val rootOrigin = solvedBefore.bones[BoneId.ROOT]!!.origin
+        assertTrue((solvedBefore.bones[BoneId.HIP_L]!!.origin - rootOrigin).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.HIP_R]!!.origin - rootOrigin).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.UPPER_LEG_L]!!.origin - solvedBefore.bones[BoneId.HIP_L]!!.end).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.UPPER_LEG_R]!!.origin - solvedBefore.bones[BoneId.HIP_R]!!.end).getDistance() < 0.5f)
+
+        // Drag CLAVICLE_R endpoint outward: UPPER_ARM_R origin must follow while keeping its world angle!
+        val desiredShoulder = solvedBefore.bones[BoneId.CLAVICLE_R]!!.end + Offset(30f, -10f)
+        val (clavScale, clavRot) = RigEngine.solveEndpointToScaleAndRotation(
+            boneId = BoneId.CLAVICLE_R,
+            newTipScreenPos = desiredShoulder,
+            solvedRig = solvedBefore,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+        )!!
+        val solvedAfter = RigEngine.solveRig(
+            viewRig = base.setBoneScale(BoneId.CLAVICLE_R, clavScale).setBoneRotation(BoneId.CLAVICLE_R, clavRot),
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        assertTrue((solvedAfter.bones[BoneId.CLAVICLE_R]!!.end - desiredShoulder).getDistance() < 1.0f)
+        assertTrue((solvedAfter.bones[BoneId.UPPER_ARM_R]!!.origin - solvedAfter.bones[BoneId.CLAVICLE_R]!!.end).getDistance() < 0.5f)
+        assertEquals(
+            solvedBefore.bones[BoneId.UPPER_ARM_R]!!.worldFrameAngleDeg,
+            solvedAfter.bones[BoneId.UPPER_ARM_R]!!.worldFrameAngleDeg,
+            0.05f,
+        )
+
+        // Drag HIP_L endpoint: UPPER_LEG_L follows without detaching or spinning sideways
+        val desiredHip = solvedBefore.bones[BoneId.HIP_L]!!.end + Offset(-20f, 12f)
+        val (hipScale, hipRot) = RigEngine.solveEndpointToScaleAndRotation(
+            boneId = BoneId.HIP_L,
+            newTipScreenPos = desiredHip,
+            solvedRig = solvedBefore,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+        )!!
+        val solvedHipAfter = RigEngine.solveRig(
+            viewRig = base.setBoneScale(BoneId.HIP_L, hipScale).setBoneRotation(BoneId.HIP_L, hipRot),
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        assertTrue((solvedHipAfter.bones[BoneId.HIP_L]!!.end - desiredHip).getDistance() < 1.0f)
+        assertTrue((solvedHipAfter.bones[BoneId.UPPER_LEG_L]!!.origin - solvedHipAfter.bones[BoneId.HIP_L]!!.end).getDistance() < 0.5f)
+        assertEquals(
+            solvedBefore.bones[BoneId.UPPER_LEG_L]!!.worldFrameAngleDeg,
+            solvedHipAfter.bones[BoneId.UPPER_LEG_L]!!.worldFrameAngleDeg,
+            0.05f,
+        )
+    }
+}

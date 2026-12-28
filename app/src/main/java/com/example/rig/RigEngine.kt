@@ -23,6 +23,8 @@ data class BoneRestSpec(
     val attachToParentEnd: Boolean = false,
     /** When true (and not tip-attached), attachment offset scales proportionally with parent.scale. */
     val scaleAttachWithParent: Boolean = false,
+    /** When false, bone stays anchored to parent.end but inherits grandparent orientation (used for shoulder/hip connectors). */
+    val inheritParentRotation: Boolean = true,
 )
 
 data class WorldBoneTransform(
@@ -131,118 +133,100 @@ object RigEngine {
     }
 
     private fun humanSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
-        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.06f, 0f, pointsUp = true),
         BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
         BoneId.NECK to BoneRestSpec(0.0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
         BoneId.HEAD to BoneRestSpec(0.01f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(-0.025f, -0.21f, 0.145f, -8f, scaleAttachWithParent = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, -0.25f, 0.048f, 38f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.145f, -8f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -12f, attachToParentEnd = true),
         BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, -6f, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0.025f, -0.21f, 0.145f, 8f, scaleAttachWithParent = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, -0.25f, 0.048f, -38f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.145f, 8f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, -16f, attachToParentEnd = true),
         BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, -8f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_L to BoneRestSpec(-0.02f, 0.01f, 0.18f, -5f),
+        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.036f, 68f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, -5f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 6f, attachToParentEnd = true),
         BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.07f, -86f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0.02f, 0.01f, 0.18f, 5f),
+        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.036f, -68f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, 5f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 8f, attachToParentEnd = true),
         BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.07f, -86f, attachToParentEnd = true),
     )
 
     private fun humanFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
-        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.06f, 0f, pointsUp = true),
         BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
         BoneId.NECK to BoneRestSpec(0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
         BoneId.HEAD to BoneRestSpec(0f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(-0.105f, -0.21f, 0.145f, 12f, scaleAttachWithParent = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, -0.25f, 0.112f, 70f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.145f, 12f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -4f, attachToParentEnd = true),
         BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0.105f, -0.21f, 0.145f, -12f, scaleAttachWithParent = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, -0.25f, 0.112f, -70f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.145f, -12f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, 4f, attachToParentEnd = true),
         BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_L to BoneRestSpec(-0.058f, 0.01f, 0.18f, 2f),
+        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.06f, 80f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, 2f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
         BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.06f, 25f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0.058f, 0.01f, 0.18f, -2f),
+        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.06f, -80f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, -2f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
         BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.06f, -25f, attachToParentEnd = true),
     )
 
     private fun animalSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
-        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.10f, 0f, pointsUp = true),
-        BoneId.TORSO to BoneRestSpec(0f, -0.04f, 0.30f, 0f, pointsUp = true),
-        BoneId.NECK to BoneRestSpec(0.18f, -0.10f, 0.10f, 38f, pointsUp = true, scaleAttachWithParent = true),
-        BoneId.HEAD to BoneRestSpec(0.05f, -0.08f, 0.13f, -25f, pointsUp = true, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(0.13f, -0.02f, 0.12f, 6f, scaleAttachWithParent = true),
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.04f, 0.22f, 68f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, 0f, 0.11f, -32f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, 0f, 0.13f, -36f, pointsUp = true, attachToParentEnd = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, 0f, 0.075f, -35f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.12f, 6f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.12f, 0.12f, -4f, attachToParentEnd = true),
         BoneId.HAND_L to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0.16f, -0.02f, 0.12f, -6f, scaleAttachWithParent = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, 0f, 0.06f, -55f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.12f, -6f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.12f, 0.12f, 6f, attachToParentEnd = true),
         BoneId.HAND_R to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_L to BoneRestSpec(-0.14f, -0.02f, 0.125f, 8f),
+        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.08f, 75f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.125f, 8f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.125f, 0.12f, -10f, attachToParentEnd = true),
         BoneId.FOOT_L to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_R to BoneRestSpec(-0.10f, -0.02f, 0.125f, -6f),
+        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.055f, 70f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.125f, -6f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.125f, 0.12f, 6f, attachToParentEnd = true),
         BoneId.FOOT_R to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
     )
 
-    private fun animalFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
-        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.10f, 0f, pointsUp = true),
-        BoneId.TORSO to BoneRestSpec(0f, -0.04f, 0.22f, 0f, pointsUp = true),
-        BoneId.NECK to BoneRestSpec(0f, -0.18f, 0.08f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.HEAD to BoneRestSpec(0f, -0.08f, 0.14f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(-0.09f, -0.04f, 0.12f, 6f, scaleAttachWithParent = true),
-        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.12f, 0.12f, 0f, attachToParentEnd = true),
-        BoneId.HAND_L to BoneRestSpec(0f, 0.12f, 0.04f, 0f, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0.09f, -0.04f, 0.12f, -6f, scaleAttachWithParent = true),
-        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.12f, 0.12f, 0f, attachToParentEnd = true),
-        BoneId.HAND_R to BoneRestSpec(0f, 0.12f, 0.04f, 0f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_L to BoneRestSpec(-0.06f, 0.01f, 0.11f, 4f),
-        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.11f, 0.11f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_L to BoneRestSpec(0f, 0.11f, 0.04f, 0f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0.06f, 0.01f, 0.11f, -4f),
-        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.11f, 0.11f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_R to BoneRestSpec(0f, 0.11f, 0.04f, 0f, attachToParentEnd = true),
-    )
+    private fun animalFrontSpecs(): Map<BoneId, BoneRestSpec> = animalSideSpecs()
 
     private fun birdSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
-        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
-        BoneId.TORSO to BoneRestSpec(0f, -0.03f, 0.22f, 20f, pointsUp = true),
-        BoneId.NECK to BoneRestSpec(0.06f, -0.15f, 0.06f, -10f, pointsUp = true, attachToParentEnd = true),
-        BoneId.HEAD to BoneRestSpec(0.03f, -0.06f, 0.12f, -10f, pointsUp = true, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(-0.02f, -0.11f, 0.13f, 38f, scaleAttachWithParent = true),
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.06f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.03f, 0.20f, 20f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, 0f, 0.06f, -10f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, 0f, 0.12f, -10f, pointsUp = true, attachToParentEnd = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, 0f, 0.06f, 20f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.13f, 26f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.13f, 0.10f, 18f, attachToParentEnd = true),
         BoneId.HAND_L to BoneRestSpec(0f, 0.10f, 0.06f, 12f, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0.02f, -0.10f, 0.13f, 32f, scaleAttachWithParent = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, 0f, 0.06f, -12f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.13f, 22f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.13f, 0.10f, 18f, attachToParentEnd = true),
         BoneId.HAND_R to BoneRestSpec(0f, 0.10f, 0.06f, 12f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_L to BoneRestSpec(-0.02f, 0.01f, 0.10f, -10f),
+        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.03f, 65f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.10f, -10f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.10f, 0.10f, 18f, attachToParentEnd = true),
         BoneId.FOOT_L to BoneRestSpec(0f, 0.10f, 0.055f, -86f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0.02f, 0.01f, 0.10f, 6f),
+        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.03f, -65f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.10f, 6f, attachToParentEnd = true, inheritParentRotation = false),
         BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.10f, 0.10f, 12f, attachToParentEnd = true),
         BoneId.FOOT_R to BoneRestSpec(0f, 0.10f, 0.055f, -86f, attachToParentEnd = true),
     )
 
-    private fun birdFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
-        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
-        BoneId.TORSO to BoneRestSpec(0f, -0.03f, 0.22f, 0f, pointsUp = true),
-        BoneId.NECK to BoneRestSpec(0f, -0.18f, 0.06f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.HEAD to BoneRestSpec(0f, -0.06f, 0.12f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(-0.10f, -0.13f, 0.14f, 44f, scaleAttachWithParent = true),
-        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.14f, 0.10f, 12f, attachToParentEnd = true),
-        BoneId.HAND_L to BoneRestSpec(0f, 0.10f, 0.06f, 10f, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0.10f, -0.13f, 0.14f, -44f, scaleAttachWithParent = true),
-        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.14f, 0.10f, -12f, attachToParentEnd = true),
-        BoneId.HAND_R to BoneRestSpec(0f, 0.10f, 0.06f, -10f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_L to BoneRestSpec(-0.05f, 0.01f, 0.10f, 4f),
-        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.10f, 0.10f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_L to BoneRestSpec(0f, 0.10f, 0.05f, 18f, attachToParentEnd = true),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0.05f, 0.01f, 0.10f, -4f),
-        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.10f, 0.10f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_R to BoneRestSpec(0f, 0.10f, 0.05f, -18f, attachToParentEnd = true),
-    )
+    private fun birdFrontSpecs(): Map<BoneId, BoneRestSpec> = birdSideSpecs()
 
     fun evaluateAnimationPose(
         anim: PreviewAnim,
@@ -455,8 +439,14 @@ object RigEngine {
             }
 
             // World frame angle propagates cleanly to children and attached Part PNGs.
+            // Connector children (inheritParentRotation = false) lock to parent.end but inherit grandparent orientation.
+            val effectiveParentAngle = if (spec.inheritParentRotation) {
+                parentFrameAngle
+            } else {
+                parentTransform?.parentFrameAngleDeg ?: 0f
+            }
             val localDeltaRot = spec.restAngleDeg + userRotDeg + animRotDeg
-            val worldFrameAngle = parentFrameAngle + localDeltaRot
+            val worldFrameAngle = effectiveParentAngle + localDeltaRot
             val lengthPx = spec.lengthNorm * rigHeightPx * userScale
             val baseDir = if (spec.pointsUp) Offset(0f, -lengthPx) else Offset(0f, lengthPx)
             val end = origin + RigMath.rotate(baseDir, worldFrameAngle)
@@ -466,8 +456,8 @@ object RigEngine {
                 origin = origin,
                 end = end,
                 worldFrameAngleDeg = worldFrameAngle,
-                parentFrameAngleDeg = parentFrameAngle,
-                visualAngleDeg = if (spec.pointsUp) worldFrameAngle else worldFrameAngle,
+                parentFrameAngleDeg = effectiveParentAngle,
+                visualAngleDeg = worldFrameAngle,
                 scale = userScale,
                 lengthPx = lengthPx,
             )

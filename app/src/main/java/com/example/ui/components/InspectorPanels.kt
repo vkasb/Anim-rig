@@ -293,7 +293,7 @@ private fun PartPngInspectorBody(
                     Icon(Icons.Filled.Layers, contentDescription = null, tint = StudioTextSecondary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "${stringResource(R.string.label_layer)} (neg=back)",
+                        text = stringResource(R.string.label_layer),
                         style = MaterialTheme.typography.labelMedium,
                         color = StudioTextSecondary,
                     )
@@ -348,11 +348,6 @@ private fun BoneInspectorBody(
         border = BorderStroke(1.dp, StudioOutline),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "Start locked to ${selectedBone.parent?.displayName ?: "World Anchor"} · Drag glowing end tip to resize & aim (child joints auto-follow)",
-                style = MaterialTheme.typography.bodySmall,
-                color = BoneCyan,
-            )
             StudioSliderRow(
                 label = "Bone Length / Scale (0.35–3.0)",
                 value = bs,

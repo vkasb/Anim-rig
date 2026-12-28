@@ -59,6 +59,14 @@ enum class VehicleTab(val label: String) {
     PACK("Export"),
 }
 
+enum class PartToolMode(val label: String) {
+    MOVE("Move"),
+    SIZE("Size"),
+    PIVOT("Pivot"),
+    LAYER("Layer"),
+    ROTATE("Rotate"),
+}
+
 enum class PendingImageTarget {
     PART_SLOT,
     CUSTOM_BONE,
@@ -78,15 +86,17 @@ data class StudioUiState(
     val activeCategory: StudioCategory = StudioCategory.HUMAN,
     val activeView: ViewSide = ViewSide.SIDE,
     val editMode: EditMode = EditMode.PART_PNG,
+    val activeTool: PartToolMode = PartToolMode.MOVE,
     val characterTab: CharacterTab = CharacterTab.INSPECTOR,
     val vehicleTab: VehicleTab = VehicleTab.BODY,
     val previewAnim: PreviewAnim = PreviewAnim.IDLE,
     val isPlaying: Boolean = true,
     val showSkeleton: Boolean = true,
+    val showPngs: Boolean = true,
     val showPivots: Boolean = true,
     val fineNudgeMultiplier: Int = 1,
     val selectedPartSlot: PartSlot = PartSlot.HEAD,
-    val selectedBoneId: BoneId = BoneId.UPPER_ARM_R,
+    val selectedBoneId: BoneId = BoneId.CLAVICLE_R,
     val selectedCustomBoneId: String? = null,
     val selectedWheelId: String? = null,
     val characterProjects: Map<StudioCategory, CharacterProject> = emptyMap(),
@@ -99,6 +109,10 @@ data class StudioUiState(
     val pendingImageTarget: PendingImageTarget = PendingImageTarget.PART_SLOT,
     val wheelSpinEnabled: Boolean = true,
     val vehicleDriveSpeed: Float = 1.0f,
+    val cameraResetToken: Int = 0,
+    val showPackSheet: Boolean = false,
+    val showPartsSheet: Boolean = false,
+    val showAddBoneDialog: Boolean = false,
     /** Shown on first launch so the user chooses Human, Animal, Bird, or Vehicle first. */
     val showCategoryPicker: Boolean = true,
 ) {
@@ -107,7 +121,7 @@ data class StudioUiState(
             ?: RigTemplates.createProject(if (activeCategory.isCharacter) activeCategory else StudioCategory.HUMAN)
 
     val activeViewRig: ViewRigData
-        get() = activeCharacter.viewData(activeView)
+        get() = activeCharacter.sideView
 
     val selectedPart: PartConfig
         get() = activeViewRig.getPart(selectedPartSlot)
@@ -141,13 +155,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private fun loadInitialState(): StudioUiState {
         val projects = mutableMapOf<StudioCategory, CharacterProject>()
         listOf(StudioCategory.HUMAN, StudioCategory.ANIMAL, StudioCategory.BIRD).forEach { cat ->
-            projects[cat] = draftRepo.loadCharacterDraft(cat) ?: RigTemplates.createProject(cat)
+            val loaded = draftRepo.loadCharacterDraft(cat) ?: RigTemplates.createProject(cat)
+            val unified = if (loaded.defaultFrontView) loaded.copy(sideView = loaded.frontView, defaultFrontView = false) else loaded
+            projects[cat] = unified.copy(frontView = unified.sideView)
         }
         val vehicle = draftRepo.loadVehicleDraft() ?: VehicleProject()
         val scene = draftRepo.loadSceneDraft() ?: SceneConfig()
         return StudioUiState(
             activeCategory = StudioCategory.HUMAN,
-            activeView = if (projects[StudioCategory.HUMAN]?.defaultFrontView == true) ViewSide.FRONT else ViewSide.SIDE,
+            activeView = ViewSide.SIDE,
             characterProjects = projects,
             vehicleProject = vehicle,
             sceneConfig = scene,
@@ -157,7 +173,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun chooseInitialCategory(category: StudioCategory) {
         selectCategory(category)
-        _uiState.update { it.copy(showCategoryPicker = false) }
+        _uiState.update { it.copy(showCategoryPicker = false, cameraResetToken = it.cameraResetToken + 1) }
     }
 
     fun openCategoryPicker() {
@@ -168,31 +184,59 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(showCategoryPicker = false) }
     }
 
+    fun openPackSheet() {
+        _uiState.update { it.copy(showPackSheet = true) }
+    }
+
+    fun dismissPackSheet() {
+        _uiState.update { it.copy(showPackSheet = false) }
+    }
+
+    fun openPartsSheet() {
+        _uiState.update { it.copy(showPartsSheet = true) }
+    }
+
+    fun dismissPartsSheet() {
+        _uiState.update { it.copy(showPartsSheet = false) }
+    }
+
+    fun openAddBoneDialog() {
+        _uiState.update { it.copy(showAddBoneDialog = true) }
+    }
+
+    fun dismissAddBoneDialog() {
+        _uiState.update { it.copy(showAddBoneDialog = false) }
+    }
+
+    fun requestCameraReset() {
+        _uiState.update { it.copy(cameraResetToken = it.cameraResetToken + 1) }
+    }
+
     fun selectCategory(category: StudioCategory) {
         _uiState.update { state ->
-            val nextView = if (category.isCharacter) {
-                val p = state.characterProjects[category]
-                if (p?.defaultFrontView == true) ViewSide.FRONT else ViewSide.SIDE
-            } else {
-                state.activeView
-            }
             state.copy(
                 activeCategory = category,
-                activeView = nextView,
+                activeView = ViewSide.SIDE,
                 selectedCustomBoneId = null,
                 canUndo = undoStacks[category]?.isNotEmpty() == true,
                 canRedo = redoStacks[category]?.isNotEmpty() == true,
+                cameraResetToken = state.cameraResetToken + 1,
             )
         }
         refreshEstimatedSize()
     }
 
     fun selectView(viewSide: ViewSide) {
-        _uiState.update { it.copy(activeView = viewSide, selectedCustomBoneId = null) }
+        // Unified single-view studio: keep internal view on SIDE for consistent ZIP v4 export.
+        _uiState.update { it.copy(activeView = ViewSide.SIDE, selectedCustomBoneId = null) }
     }
 
     fun setEditMode(mode: EditMode) {
-        _uiState.update { it.copy(editMode = mode) }
+        _uiState.update { it.copy(editMode = mode, selectedCustomBoneId = null) }
+    }
+
+    fun setActiveTool(tool: PartToolMode) {
+        _uiState.update { it.copy(activeTool = tool) }
     }
 
     fun selectCharacterTab(tab: CharacterTab) {
@@ -213,6 +257,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleSkeleton() {
         _uiState.update { it.copy(showSkeleton = !it.showSkeleton) }
+    }
+
+    fun togglePngs() {
+        _uiState.update { it.copy(showPngs = !it.showPngs) }
     }
 
     fun togglePivots() {
@@ -402,12 +450,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resetSelectedTransform() {
         val state = _uiState.value
+        if (!state.activeCategory.isCharacter) {
+            if (state.vehicleTab == VehicleTab.ROTOR) {
+                mutateVehicle { it.copy(rotorXNorm = 0.5f, rotorYNorm = 0.16f, rotorScale = 1.0f) }
+            } else {
+                val w = state.selectedWheel ?: return
+                updateWheel(w.id) { it.copy(radiusNorm = 0.22f, spinMultiplier = 1f) }
+            }
+            return
+        }
         val cbId = state.selectedCustomBoneId
         mutateActiveCharacter(pushUndo = true) { project ->
-            project.updateView(state.activeView) { view ->
+            project.updateView(ViewSide.SIDE) { view ->
                 when {
                     cbId != null -> view.copy(customBones = view.customBones.map {
-                        if (it.id == cbId) it.copy(offsetXNorm = 0f, offsetYNorm = 0f, angleDeg = 0f, scale = 1f) else it
+                        if (it.id == cbId) it.copy(offsetXNorm = 0f, offsetYNorm = 0f, angleDeg = 0f, scale = 1f, lengthNorm = 0.14f) else it
                     })
                     state.editMode == EditMode.PART_PNG -> view.updatePart(state.selectedPartSlot) {
                         it.copy(
@@ -432,6 +489,228 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    /** Normalized [-1..1] value for the overlay horizontal X slider bound to the active selection. */
+    fun overlayXNorm(state: StudioUiState = _uiState.value): Float {
+        if (!state.activeCategory.isCharacter) {
+            val raw = if (state.vehicleTab == VehicleTab.ROTOR) state.vehicleProject.rotorXNorm
+            else state.selectedWheel?.xNorm ?: 0.5f
+            return ((raw - 0.5f) * 2f).coerceIn(-1f, 1f)
+        }
+        val cbId = state.selectedCustomBoneId
+        return when {
+            cbId != null -> {
+                val (dx, _) = currentCustomBoneTipOffsetNorm(state, cbId)
+                (dx / OVERLAY_BONE_RANGE).coerceIn(-1f, 1f)
+            }
+            state.editMode == EditMode.BONE -> {
+                val (dx, _) = currentBoneTipOffsetNorm(state, state.selectedBoneId)
+                (dx / OVERLAY_BONE_RANGE).coerceIn(-1f, 1f)
+            }
+            state.activeTool == PartToolMode.PIVOT -> {
+                ((state.selectedPart.pivotX - 0.5f) * 2f).coerceIn(-1f, 1f)
+            }
+            else -> {
+                (state.selectedPart.offsetXNorm / OVERLAY_PART_RANGE).coerceIn(-1f, 1f)
+            }
+        }
+    }
+
+    /** Normalized [-1..1] value for the overlay vertical Y slider bound to the active selection. */
+    fun overlayYNorm(state: StudioUiState = _uiState.value): Float {
+        if (!state.activeCategory.isCharacter) {
+            val raw = if (state.vehicleTab == VehicleTab.ROTOR) state.vehicleProject.rotorYNorm
+            else state.selectedWheel?.yNorm ?: 0.5f
+            return ((raw - 0.5f) * 2f).coerceIn(-1f, 1f)
+        }
+        val cbId = state.selectedCustomBoneId
+        return when {
+            cbId != null -> {
+                val (_, dy) = currentCustomBoneTipOffsetNorm(state, cbId)
+                (dy / OVERLAY_BONE_RANGE).coerceIn(-1f, 1f)
+            }
+            state.editMode == EditMode.BONE -> {
+                val (_, dy) = currentBoneTipOffsetNorm(state, state.selectedBoneId)
+                (dy / OVERLAY_BONE_RANGE).coerceIn(-1f, 1f)
+            }
+            state.activeTool == PartToolMode.PIVOT -> {
+                ((state.selectedPart.pivotY - 0.5f) * 2f).coerceIn(-1f, 1f)
+            }
+            else -> {
+                (state.selectedPart.offsetYNorm / OVERLAY_PART_RANGE).coerceIn(-1f, 1f)
+            }
+        }
+    }
+
+    fun setOverlayX(normValue: Float) {
+        val v = normValue.coerceIn(-1f, 1f)
+        val state = _uiState.value
+        if (!state.activeCategory.isCharacter) {
+            val mapped = (v * 0.5f + 0.5f).coerceIn(0f, 1f)
+            if (state.vehicleTab == VehicleTab.ROTOR) updateRotor(xNorm = mapped)
+            else state.selectedWheel?.let { w -> updateWheel(w.id) { it.copy(xNorm = mapped) } }
+            return
+        }
+        val cbId = state.selectedCustomBoneId
+        when {
+            cbId != null -> {
+                val (_, curY) = currentCustomBoneTipOffsetNorm(state, cbId)
+                applyCustomBoneTipOffsetNorm(cbId, v * OVERLAY_BONE_RANGE, curY)
+            }
+            state.editMode == EditMode.BONE -> {
+                val (_, curY) = currentBoneTipOffsetNorm(state, state.selectedBoneId)
+                applyBoneTipOffsetNorm(state.selectedBoneId, v * OVERLAY_BONE_RANGE, curY)
+            }
+            state.activeTool == PartToolMode.PIVOT -> {
+                val p = (v * 0.5f + 0.5f).coerceIn(0f, 1f)
+                updateSelectedPart({ it.copy(pivotX = p) })
+            }
+            else -> {
+                updateSelectedPart({ it.copy(offsetXNorm = v * OVERLAY_PART_RANGE) })
+            }
+        }
+    }
+
+    fun setOverlayY(normValue: Float) {
+        val v = normValue.coerceIn(-1f, 1f)
+        val state = _uiState.value
+        if (!state.activeCategory.isCharacter) {
+            val mapped = (v * 0.5f + 0.5f).coerceIn(0f, 1f)
+            if (state.vehicleTab == VehicleTab.ROTOR) updateRotor(yNorm = mapped)
+            else state.selectedWheel?.let { w -> updateWheel(w.id) { it.copy(yNorm = mapped) } }
+            return
+        }
+        val cbId = state.selectedCustomBoneId
+        when {
+            cbId != null -> {
+                val (curX, _) = currentCustomBoneTipOffsetNorm(state, cbId)
+                applyCustomBoneTipOffsetNorm(cbId, curX, v * OVERLAY_BONE_RANGE)
+            }
+            state.editMode == EditMode.BONE -> {
+                val (curX, _) = currentBoneTipOffsetNorm(state, state.selectedBoneId)
+                applyBoneTipOffsetNorm(state.selectedBoneId, curX, v * OVERLAY_BONE_RANGE)
+            }
+            state.activeTool == PartToolMode.PIVOT -> {
+                val p = (v * 0.5f + 0.5f).coerceIn(0f, 1f)
+                updateSelectedPart({ it.copy(pivotY = p) })
+            }
+            else -> {
+                updateSelectedPart({ it.copy(offsetYNorm = v * OVERLAY_PART_RANGE) })
+            }
+        }
+    }
+
+    private fun currentBoneTipOffsetNorm(state: StudioUiState, boneId: BoneId): Pair<Float, Float> {
+        val rigH = 400f
+        val cur = RigEngine.solveRig(
+            viewRig = state.activeViewRig,
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset.Zero,
+            rigHeightPx = rigH,
+            anim = state.previewAnim,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val rest = RigEngine.solveRig(
+            viewRig = state.activeViewRig.copy(
+                boneScales = state.activeViewRig.boneScales - boneId,
+                boneRotations = state.activeViewRig.boneRotations - boneId,
+            ),
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset.Zero,
+            rigHeightPx = rigH,
+            anim = state.previewAnim,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val curBone = cur.bones[boneId] ?: return 0f to 0f
+        val restBone = rest.bones[boneId] ?: return 0f to 0f
+        val curLocal = curBone.end - curBone.origin
+        val restLocal = restBone.end - restBone.origin
+        return ((curLocal.x - restLocal.x) / rigH) to ((curLocal.y - restLocal.y) / rigH)
+    }
+
+    private fun applyBoneTipOffsetNorm(boneId: BoneId, dxNorm: Float, dyNorm: Float) {
+        val state = _uiState.value
+        val rigH = 400f
+        val cur = RigEngine.solveRig(
+            viewRig = state.activeViewRig,
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset.Zero,
+            rigHeightPx = rigH,
+            anim = state.previewAnim,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val rest = RigEngine.solveRig(
+            viewRig = state.activeViewRig.copy(
+                boneScales = state.activeViewRig.boneScales - boneId,
+                boneRotations = state.activeViewRig.boneRotations - boneId,
+            ),
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset.Zero,
+            rigHeightPx = rigH,
+            anim = state.previewAnim,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val curBone = cur.bones[boneId] ?: return
+        val restBone = rest.bones[boneId] ?: return
+        val restLocal = restBone.end - restBone.origin
+        val desiredTip = curBone.origin + restLocal + Offset(dxNorm * rigH, dyNorm * rigH)
+        val res = RigEngine.solveEndpointToScaleAndRotation(
+            boneId = boneId,
+            newTipScreenPos = desiredTip,
+            solvedRig = cur,
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+        ) ?: return
+        mutateActiveCharacter(pushUndo = false) { project ->
+            project.updateView(ViewSide.SIDE) { view ->
+                view.setBoneScale(boneId, res.first).setBoneRotation(boneId, res.second)
+            }
+        }
+    }
+
+    private fun currentCustomBoneTipOffsetNorm(state: StudioUiState, cbId: String): Pair<Float, Float> {
+        val rigH = 400f
+        val cur = RigEngine.solveRig(
+            viewRig = state.activeViewRig,
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset.Zero,
+            rigHeightPx = rigH,
+            anim = state.previewAnim,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val cb = cur.customBones.firstOrNull { it.config.id == cbId } ?: return 0f to 0f
+        val rel = cb.end - cb.origin
+        return (rel.x / rigH) to ((rel.y - 0.14f * rigH) / rigH)
+    }
+
+    private fun applyCustomBoneTipOffsetNorm(cbId: String, dxNorm: Float, dyNorm: Float) {
+        val state = _uiState.value
+        val rigH = 400f
+        val cur = RigEngine.solveRig(
+            viewRig = state.activeViewRig,
+            category = state.activeCategory,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset.Zero,
+            rigHeightPx = rigH,
+            anim = state.previewAnim,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val cb = cur.customBones.firstOrNull { it.config.id == cbId } ?: return
+        val desiredTip = cb.origin + Offset(dxNorm * rigH, (0.14f + dyNorm) * rigH)
+        val res = RigEngine.solveCustomBoneEndpoint(cbId, desiredTip, cur) ?: return
+        updateCustomBone(cbId, pushUndo = false) { it.copy(lengthNorm = res.first, angleDeg = res.second) }
     }
 
     /**
@@ -480,29 +759,56 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
         val state = _uiState.value
         if (state.selectedCustomBoneId == null && state.editMode == EditMode.PART_PNG) {
-            updateSelectedPart({ part ->
-                part.copy(
-                    offsetXNorm = (part.offsetXNorm + dxNorm).coerceIn(-1.2f, 1.2f),
-                    offsetYNorm = (part.offsetYNorm + dyNorm).coerceIn(-1.2f, 1.2f),
-                )
-            })
+            if (state.activeTool == PartToolMode.PIVOT) {
+                updateSelectedPart({ part ->
+                    part.copy(
+                        pivotX = (part.pivotX + dxNorm * 2.5f).coerceIn(0f, 1f),
+                        pivotY = (part.pivotY + dyNorm * 2.5f).coerceIn(0f, 1f),
+                    )
+                })
+            } else {
+                updateSelectedPart({ part ->
+                    part.copy(
+                        offsetXNorm = (part.offsetXNorm + dxNorm).coerceIn(-1.2f, 1.2f),
+                        offsetYNorm = (part.offsetYNorm + dyNorm).coerceIn(-1.2f, 1.2f),
+                    )
+                })
+            }
         }
     }
 
     fun nudgeSelection(dxSteps: Int, dySteps: Int) {
         val state = _uiState.value
-        val stepNorm = 0.004f * state.fineNudgeMultiplier
+        val stepNorm = 0.005f * state.fineNudgeMultiplier
         val dx = dxSteps * stepNorm
         val dy = dySteps * stepNorm
+
+        if (!state.activeCategory.isCharacter) {
+            if (state.vehicleTab == VehicleTab.ROTOR) {
+                updateRotor(
+                    xNorm = (state.vehicleProject.rotorXNorm + dx * 1.6f).coerceIn(0f, 1f),
+                    yNorm = (state.vehicleProject.rotorYNorm + dy * 1.6f).coerceIn(0f, 1f),
+                )
+            } else {
+                val w = state.selectedWheel ?: return
+                updateWheel(w.id) {
+                    it.copy(
+                        xNorm = (it.xNorm + dx * 1.6f).coerceIn(0f, 1f),
+                        yNorm = (it.yNorm + dy * 1.6f).coerceIn(0f, 1f),
+                    )
+                }
+            }
+            return
+        }
+
         val cbId = state.selectedCustomBoneId
 
         if (cbId != null) {
-            // Fine-nudge the extra bone's endpoint tip while keeping its start attached to parent.
             val rigH = 400f
             val solved = RigEngine.solveRig(
                 viewRig = state.activeViewRig,
                 category = state.activeCategory,
-                viewSide = state.activeView,
+                viewSide = ViewSide.SIDE,
                 anchorOrigin = Offset.Zero,
                 rigHeightPx = rigH,
                 anim = state.previewAnim,
@@ -514,20 +820,28 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val res = RigEngine.solveCustomBoneEndpoint(cbId, newTip, solved) ?: return
             updateCustomBone(cbId, pushUndo = true) { it.copy(lengthNorm = res.first, angleDeg = res.second) }
         } else if (state.editMode == EditMode.PART_PNG) {
-            updateSelectedPart({ part ->
-                part.copy(
-                    offsetXNorm = (part.offsetXNorm + dx).coerceIn(-1.2f, 1.2f),
-                    offsetYNorm = (part.offsetYNorm + dy).coerceIn(-1.2f, 1.2f),
-                )
-            }, pushUndo = true)
+            if (state.activeTool == PartToolMode.PIVOT) {
+                updateSelectedPart({ part ->
+                    part.copy(
+                        pivotX = (part.pivotX + dx * 2f).coerceIn(0f, 1f),
+                        pivotY = (part.pivotY + dy * 2f).coerceIn(0f, 1f),
+                    )
+                }, pushUndo = true)
+            } else {
+                updateSelectedPart({ part ->
+                    part.copy(
+                        offsetXNorm = (part.offsetXNorm + dx).coerceIn(-1.2f, 1.2f),
+                        offsetYNorm = (part.offsetYNorm + dy).coerceIn(-1.2f, 1.2f),
+                    )
+                }, pushUndo = true)
+            }
         } else {
-            // Fine-nudge the selected bone's endpoint tip (scales + rotates bone; children auto-follow!).
             val bone = state.selectedBoneId
             val rigH = 400f
             val solved = RigEngine.solveRig(
                 viewRig = state.activeViewRig,
                 category = state.activeCategory,
-                viewSide = state.activeView,
+                viewSide = ViewSide.SIDE,
                 anchorOrigin = Offset.Zero,
                 rigHeightPx = rigH,
                 anim = state.previewAnim,
@@ -541,10 +855,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 newTipScreenPos = newTip,
                 solvedRig = solved,
                 category = state.activeCategory,
-                viewSide = state.activeView,
+                viewSide = ViewSide.SIDE,
             ) ?: return
             mutateActiveCharacter(pushUndo = true) { project ->
-                project.updateView(state.activeView) { view ->
+                project.updateView(ViewSide.SIDE) { view ->
                     view.setBoneScale(bone, res.first).setBoneRotation(bone, res.second)
                 }
             }
@@ -827,16 +1141,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 is ZipResult.Success -> when (val pack = res.data) {
                     is ImportedPack.Character -> {
                         val cat = if (pack.project.category.isCharacter) pack.project.category else StudioCategory.HUMAN
+                        val unifiedRig = if (pack.project.defaultFrontView) pack.project.frontView else pack.project.sideView
+                        val normalizedProject = pack.project.copy(
+                            defaultFrontView = false,
+                            sideView = unifiedRig,
+                            frontView = unifiedRig,
+                        )
                         _uiState.update {
                             it.copy(
                                 activeCategory = cat,
-                                activeView = if (pack.project.defaultFrontView) ViewSide.FRONT else ViewSide.SIDE,
-                                characterProjects = it.characterProjects + (cat to pack.project),
+                                activeView = ViewSide.SIDE,
+                                characterProjects = it.characterProjects + (cat to normalizedProject),
                             )
                         }
-                        draftRepo.saveCharacterDraft(pack.project)
+                        draftRepo.saveCharacterDraft(normalizedProject)
                         refreshEstimatedSize()
-                        _events.tryEmit(StudioEvent.Toast("Imported ${pack.project.name}"))
+                        _events.tryEmit(StudioEvent.Toast("Imported ${normalizedProject.name}"))
                     }
                     is ImportedPack.Vehicle -> {
                         _uiState.update {
@@ -879,7 +1199,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             if (stack.size > 25) stack.removeFirst()
             redoStacks[cat]?.clear()
         }
-        val updated = transform(current)
+        val rawUpdated = transform(current)
+        // Single unified rig: always keep frontView mirrored to sideView so ZIP v4 exports stay 100% compatible.
+        val updated = rawUpdated.copy(
+            defaultFrontView = false,
+            frontView = rawUpdated.sideView,
+        )
         _uiState.update {
             it.copy(
                 characterProjects = it.characterProjects + (cat to updated),
@@ -888,6 +1213,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         draftRepo.saveCharacterDraft(updated)
+    }
+
+    companion object {
+        const val OVERLAY_PART_RANGE = 0.6f
+        const val OVERLAY_BONE_RANGE = 0.45f
     }
 
     private fun mutateVehicle(transform: (VehicleProject) -> VehicleProject) {

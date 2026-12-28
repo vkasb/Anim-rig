@@ -82,12 +82,6 @@ fun PartsPanel(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = "Multi-Part Transparent PNG Slots (Smart Overlap Enabled)",
-            style = MaterialTheme.typography.bodySmall,
-            color = StudioTextSecondary,
-        )
-
         PartGroup.entries.forEach { group ->
             val groupSlots = PartSlot.entries.filter { it.group == group }
             val hasLimbModeSwitch = group in setOf(PartGroup.ARM_L, PartGroup.ARM_R, PartGroup.LEG_L, PartGroup.LEG_R)
@@ -232,14 +226,7 @@ fun ExtraBonesPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Extra Bones", style = MaterialTheme.typography.titleSmall, color = StudioTextPrimary)
-                Text(
-                    "Tail, wings, braid, dupatta, horns with wind sway",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioTextSecondary,
-                )
-            }
+            Text("Extra Bones", style = MaterialTheme.typography.titleSmall, color = StudioTextPrimary)
             Button(
                 onClick = { showAddDialog = true },
                 colors = ButtonDefaults.buttonColors(containerColor = StatusViolet, contentColor = StudioObsidian),
@@ -260,7 +247,7 @@ fun ExtraBonesPanel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "No extra bones on this view yet. Tap + Bone to add tails, ears, ribbons, or wings.",
+                    text = "No extra bones",
                     style = MaterialTheme.typography.bodyMedium,
                     color = StudioTextSecondary,
                     modifier = Modifier.padding(16.dp),

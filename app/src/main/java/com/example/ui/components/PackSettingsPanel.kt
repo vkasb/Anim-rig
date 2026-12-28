@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Share
@@ -31,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -207,36 +205,6 @@ fun PackSettingsPanel(
                             onToggle = { onApplyTemplate(preset) },
                         )
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.default_front_view), style = MaterialTheme.typography.bodyMedium, color = StudioTextPrimary)
-                        Text(
-                            if (project.defaultFrontView) "Root manifest exports FRONT view" else "Root manifest exports SIDE view",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StudioTextSecondary,
-                        )
-                    }
-                    Switch(
-                        checked = project.defaultFrontView,
-                        onCheckedChange = { onUpdateMeta(null, null, it, null, null, null, null) },
-                        modifier = Modifier.testTag("default_front_view_switch"),
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onMirrorView,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_copy_view))
                 }
             }
         }

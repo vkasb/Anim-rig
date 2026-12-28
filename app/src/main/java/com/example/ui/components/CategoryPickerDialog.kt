@@ -86,16 +86,9 @@ fun CategoryPickerDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "What do you want to create?",
+                    text = "Select Rig Type",
                     style = MaterialTheme.typography.titleLarge,
                     color = StudioTextPrimary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Choose a rig type to open the creator studio",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioTextSecondary,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(18.dp))
