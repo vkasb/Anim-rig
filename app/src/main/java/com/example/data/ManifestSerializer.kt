@@ -31,13 +31,16 @@ object ManifestSerializer {
      * Primary (default) view assets use assets/part_{idx}_{slot_lowercase}.png and assets/cbone_{idx}.png.
      * Front view assets use assets/front/... and Side view assets use assets/side/...
      */
-    fun buildCharacterManifestV4(project: CharacterProject): CharacterManifestResult {
+    fun buildCharacterManifestV4(
+        project: CharacterProject,
+        stripSeparateEyes: Boolean = project.headIncludesEyes,
+    ): CharacterManifestResult {
         val allAssets = mutableListOf<Pair<String, String>>()
 
         val primaryView = project.primaryViewData()
-        val primarySerialized = serializeView(primaryView, prefix = "assets/", addToList = allAssets)
-        val frontSerialized = serializeView(project.frontView, prefix = "assets/front/", addToList = allAssets)
-        val sideSerialized = serializeView(project.sideView, prefix = "assets/side/", addToList = allAssets)
+        val primarySerialized = serializeView(primaryView, prefix = "assets/", addToList = allAssets, stripSeparateEyes = stripSeparateEyes)
+        val frontSerialized = serializeView(project.frontView, prefix = "assets/front/", addToList = allAssets, stripSeparateEyes = stripSeparateEyes)
+        val sideSerialized = serializeView(project.sideView, prefix = "assets/side/", addToList = allAssets, stripSeparateEyes = stripSeparateEyes)
 
         val root = JSONObject().apply {
             put("packType", "CHARACTER")
@@ -51,6 +54,7 @@ object ManifestSerializer {
             put("pantsColorHex", project.pantsColorHex and 0xFFFFFFFFL)
             put("hairColorHex", project.hairColorHex and 0xFFFFFFFFL)
             put("defaultFrontView", project.defaultFrontView)
+            put("headIncludesEyes", project.headIncludesEyes)
             put("availableViews", JSONArray().apply {
                 put("FRONT")
                 put("SIDE")
@@ -75,10 +79,12 @@ object ManifestSerializer {
         view: ViewRigData,
         prefix: String,
         addToList: MutableList<Pair<String, String>>,
+        stripSeparateEyes: Boolean = false,
     ): SerializedViewAssets {
         val partsArray = JSONArray()
         view.parts.forEachIndexed { idx, part ->
-            val assetEntry = if (!part.localAssetId.isNullOrBlank()) {
+            val suppressEyes = stripSeparateEyes && part.slot == PartSlot.EYES
+            val assetEntry = if (!suppressEyes && !part.localAssetId.isNullOrBlank()) {
                 val entryPath = sanitizeEntryPath("${prefix}part_${idx}_${part.slot.lowerName}.png")
                 addToList.add(entryPath to part.localAssetId)
                 entryPath
@@ -88,8 +94,8 @@ object ManifestSerializer {
             val pObj = JSONObject().apply {
                 put("slot", part.slot.name)
                 put("assetEntry", assetEntry)
-                put("useVectorFallback", part.useVectorFallback || assetEntry.isEmpty())
-                put("visible", part.visible)
+                put("useVectorFallback", if (suppressEyes) true else (part.useVectorFallback || assetEntry.isEmpty()))
+                put("visible", if (suppressEyes) false else part.visible)
                 put("scale", round4(part.scale))
                 put("rotationDeg", round4(part.rotationDeg))
                 put("offsetXNorm", round4(part.offsetXNorm))
@@ -189,6 +195,7 @@ object ManifestSerializer {
             pantsColorHex = root.optLong("pantsColorHex", 0xFF1F2D3DL),
             hairColorHex = root.optLong("hairColorHex", 0xFF1C1717L),
             defaultFrontView = defaultFront,
+            headIncludesEyes = root.optBoolean("headIncludesEyes", false),
             sideView = sideView,
             frontView = frontView,
         )

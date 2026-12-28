@@ -73,6 +73,7 @@ import com.example.ui.components.CanvasOverlayYSlider
 import com.example.ui.components.CategoryPickerDialog
 import com.example.ui.components.CharacterCanvas
 import com.example.ui.components.ExtraBonesPanel
+import com.example.ui.components.FaceHasEyesToggleRow
 import com.example.ui.components.PartsPanel
 import com.example.ui.components.StudioBottomDock
 import com.example.ui.components.StudioTogglePill
@@ -196,15 +197,26 @@ fun StudioScreen(
                 )
             },
             text = {
-                OutlinedTextField(
-                    value = exportName,
-                    onValueChange = { exportName = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("export_name_input"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = exportName,
+                        onValueChange = { exportName = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("export_name_input"),
+                    )
+                    if (state.activeCategory.isCharacter) {
+                        val hasHeadPng = state.activeViewRig.getPart(PartSlot.HEAD).localAssetId != null
+                        if (hasHeadPng || state.activeCharacter.headIncludesEyes) {
+                            FaceHasEyesToggleRow(
+                                checked = state.activeCharacter.headIncludesEyes,
+                                onToggle = viewModel::setHeadIncludesEyes,
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
@@ -276,6 +288,8 @@ fun StudioScreen(
                             viewModel.selectPart(slot)
                             onPickImage(PendingImageTarget.PART_SLOT)
                         },
+                        headIncludesEyes = state.activeCharacter.headIncludesEyes,
+                        onToggleHeadIncludesEyes = viewModel::setHeadIncludesEyes,
                     )
                 } else {
                     ExtraBonesPanel(

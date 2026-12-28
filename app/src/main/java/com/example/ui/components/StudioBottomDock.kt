@@ -313,8 +313,20 @@ private fun CharacterDockContent(
         }
     }
 
-    // Inline contextual slider/stepper row when Size / Rotate / Layer / Custom Bone is active
     val selectedCb = state.selectedCustomBone
+    // Inline contextual warning toggle when HEAD has an uploaded PNG and user is editing HEAD or EYES
+    val hasHeadPng = state.activeViewRig.getPart(PartSlot.HEAD).localAssetId != null
+    if (selectedCb == null && state.editMode == EditMode.PART_PNG && hasHeadPng &&
+        (state.selectedPartSlot == PartSlot.HEAD || state.selectedPartSlot == PartSlot.EYES)
+    ) {
+        FaceHasEyesToggleRow(
+            checked = state.activeCharacter.headIncludesEyes,
+            onToggle = viewModel::setHeadIncludesEyes,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+    }
+
+    // Inline contextual slider/stepper row when Size / Rotate / Layer / Custom Bone is active
     if (selectedCb != null && state.activeTool != PartToolMode.MOVE) {
         InlineToolValueRow(state = state, viewModel = viewModel, accent = StatusViolet)
     } else if (selectedCb == null && state.activeTool != PartToolMode.MOVE && state.activeTool != PartToolMode.PIVOT) {

@@ -114,7 +114,7 @@ class DraftRepository(private val context: Context) {
     }
 
     private fun serializeLocalCharacter(project: CharacterProject): String {
-        val result = ManifestSerializer.buildCharacterManifestV4(project)
+        val result = ManifestSerializer.buildCharacterManifestV4(project, stripSeparateEyes = false)
         val root = JSONObject(result.manifestJson)
         // Replace ZIP entry paths with raw local assetIds so drafts survive restarts seamlessly
         val entryToLocalId = result.assetEntries.toMap()

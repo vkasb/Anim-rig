@@ -59,18 +59,41 @@ data class AnimPose(
     val blinkAmount: Float = 0f,
 )
 
+data class PartDrawMetrics(
+    val anchorPos: Offset,
+    val alignAngleDeg: Float,
+    val shiftX: Float,
+    val shiftY: Float,
+    val drawW: Float,
+    val drawH: Float,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val anchorCy: Float,
+    val pivotPx: Offset,
+    val totalRotationDeg: Float,
+    val flipX: Boolean,
+)
+
 data class SolvedRig(
     val rigHeightPx: Float,
     val bones: Map<BoneId, WorldBoneTransform>,
     val customBones: List<WorldCustomBoneTransform>,
     val animPose: AnimPose,
 ) {
-    /** Transforms a part PNG's local offset inside its attached bone's rotated frame into world canvas coordinates. */
+    /** Transforms a part PNG's local offset (offsetNorm * h * 0.45) inside its bone/anchor frame into world canvas coordinates. */
     fun projectPartOrigin(part: PartConfig): Offset {
-        val bone = bones[part.slot.attachedBone] ?: return Offset.Zero
-        val localOffset = Offset(part.offsetXNorm * rigHeightPx, part.offsetYNorm * rigHeightPx)
-        val rotatedOffset = RigMath.rotate(localOffset, bone.worldFrameAngleDeg)
-        return bone.origin + rotatedOffset
+        val anchorAndAngle = RigEngine.partAnchorAndAlignAngle(part.slot, this) ?: return Offset.Zero
+        val (anchor, alignAngle) = anchorAndAngle
+        val bone = bones[part.slot.attachedBone]
+        val len = bone?.lengthPx ?: 0f
+        val cy = RigEngine.localAnchorCyForSlot(part.slot, len)
+        val localOffset = Offset(
+            x = part.offsetXNorm * rigHeightPx * RigEngine.OFFSET_NORM_SCALE,
+            y = part.offsetYNorm * rigHeightPx * RigEngine.OFFSET_NORM_SCALE + cy,
+        )
+        return anchor + RigMath.rotate(localOffset, alignAngle)
     }
 
     fun boneFrameAngle(boneId: BoneId): Float = bones[boneId]?.worldFrameAngleDeg ?: 0f
@@ -132,50 +155,68 @@ object RigEngine {
         }
     }
 
+    const val OFFSET_NORM_SCALE = 0.45f
+    const val MIN_PART_SCALE = 0.15f
+    const val MAX_PART_SCALE = 12.0f
+    const val MIN_BMP_ASPECT = 0.20f
+    const val MAX_BMP_ASPECT = 4.0f
+
+    // Exact Human bone lengths as fractions of total character height `h`
+    const val TORSO_LEN_NORM = 0.255f
+    const val NECK_LEN_NORM = 0.038f
+    const val HEAD_LEN_NORM = 0.245f
+    const val UPPER_ARM_LEN_NORM = 0.132f
+    const val LOWER_ARM_LEN_NORM = 0.122f
+    const val HAND_LEN_NORM = 0.055f
+    const val LEG_HIP_Y_OFFSET_NORM = 0.01f
+    const val UPPER_LEG_LEN_NORM = 0.155f
+    const val LOWER_LEG_LEN_NORM = 0.155f
+    const val FOOT_LEN_NORM = 0.060f
+
     private fun humanSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
         BoneId.ROOT to BoneRestSpec(0f, 0f, 0.06f, 0f, pointsUp = true),
-        BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
-        BoneId.NECK to BoneRestSpec(0.0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.HEAD to BoneRestSpec(0.01f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.CLAVICLE_L to BoneRestSpec(0f, -0.25f, 0.065f, 64f, pointsUp = false, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.145f, 8f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -10f, attachToParentEnd = true),
-        BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, -4f, attachToParentEnd = true),
-        BoneId.CLAVICLE_R to BoneRestSpec(0f, -0.25f, 0.065f, -64f, pointsUp = false, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.145f, -8f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, -10f, attachToParentEnd = true),
-        BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, -4f, attachToParentEnd = true),
-        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.044f, 78f, pointsUp = false),
-        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, 3f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.07f, -88f, attachToParentEnd = true),
-        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.044f, -78f, pointsUp = false),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, -3f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.07f, -88f, attachToParentEnd = true),
+        BoneId.TORSO to BoneRestSpec(0f, 0f, TORSO_LEN_NORM, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, -TORSO_LEN_NORM, NECK_LEN_NORM, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, -NECK_LEN_NORM, HEAD_LEN_NORM, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, -TORSO_LEN_NORM, 0.055f, 82f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, UPPER_ARM_LEN_NORM, 8f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, UPPER_ARM_LEN_NORM, LOWER_ARM_LEN_NORM, -10f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, LOWER_ARM_LEN_NORM, HAND_LEN_NORM, -4f, attachToParentEnd = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, -TORSO_LEN_NORM, 0.055f, -82f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, UPPER_ARM_LEN_NORM, -8f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, UPPER_ARM_LEN_NORM, LOWER_ARM_LEN_NORM, -10f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, LOWER_ARM_LEN_NORM, HAND_LEN_NORM, -4f, attachToParentEnd = true),
+        BoneId.HIP_L to BoneRestSpec(0f, LEG_HIP_Y_OFFSET_NORM, 0.044f, 88f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, UPPER_LEG_LEN_NORM, 3f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, UPPER_LEG_LEN_NORM, LOWER_LEG_LEN_NORM, 0f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, LOWER_LEG_LEN_NORM, FOOT_LEN_NORM, -88f, attachToParentEnd = true),
+        BoneId.HIP_R to BoneRestSpec(0f, LEG_HIP_Y_OFFSET_NORM, 0.044f, -88f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, UPPER_LEG_LEN_NORM, -3f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, UPPER_LEG_LEN_NORM, LOWER_LEG_LEN_NORM, 0f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, LOWER_LEG_LEN_NORM, FOOT_LEN_NORM, -88f, attachToParentEnd = true),
     )
 
     private fun humanFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
         BoneId.ROOT to BoneRestSpec(0f, 0f, 0.06f, 0f, pointsUp = true),
-        BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
-        BoneId.NECK to BoneRestSpec(0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.HEAD to BoneRestSpec(0f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
-        BoneId.CLAVICLE_L to BoneRestSpec(0f, -0.25f, 0.112f, 70f, pointsUp = false, attachToParentEnd = true),
-        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, 0.145f, 12f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -4f, attachToParentEnd = true),
-        BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
-        BoneId.CLAVICLE_R to BoneRestSpec(0f, -0.25f, 0.112f, -70f, pointsUp = false, attachToParentEnd = true),
-        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, 0.145f, -12f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, 4f, attachToParentEnd = true),
-        BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
-        BoneId.HIP_L to BoneRestSpec(0f, 0f, 0.06f, 80f, pointsUp = false),
-        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, 0.18f, 3f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.06f, 25f, attachToParentEnd = true),
-        BoneId.HIP_R to BoneRestSpec(0f, 0f, 0.06f, -80f, pointsUp = false),
-        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, 0.18f, -3f, attachToParentEnd = true, inheritParentRotation = false),
-        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
-        BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.06f, -25f, attachToParentEnd = true),
+        BoneId.TORSO to BoneRestSpec(0f, 0f, TORSO_LEN_NORM, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, -TORSO_LEN_NORM, NECK_LEN_NORM, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, -NECK_LEN_NORM, HEAD_LEN_NORM, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.CLAVICLE_L to BoneRestSpec(0f, -TORSO_LEN_NORM, 0.112f, 84f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0f, 0f, UPPER_ARM_LEN_NORM, 12f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, UPPER_ARM_LEN_NORM, LOWER_ARM_LEN_NORM, -4f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, LOWER_ARM_LEN_NORM, HAND_LEN_NORM, 0f, attachToParentEnd = true),
+        BoneId.CLAVICLE_R to BoneRestSpec(0f, -TORSO_LEN_NORM, 0.112f, -84f, pointsUp = false, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0f, 0f, UPPER_ARM_LEN_NORM, -12f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, UPPER_ARM_LEN_NORM, LOWER_ARM_LEN_NORM, 4f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, LOWER_ARM_LEN_NORM, HAND_LEN_NORM, 0f, attachToParentEnd = true),
+        BoneId.HIP_L to BoneRestSpec(0f, LEG_HIP_Y_OFFSET_NORM, 0.06f, 88f, pointsUp = false),
+        BoneId.UPPER_LEG_L to BoneRestSpec(0f, 0f, UPPER_LEG_LEN_NORM, 3f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, UPPER_LEG_LEN_NORM, LOWER_LEG_LEN_NORM, 0f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, LOWER_LEG_LEN_NORM, FOOT_LEN_NORM, 25f, attachToParentEnd = true),
+        BoneId.HIP_R to BoneRestSpec(0f, LEG_HIP_Y_OFFSET_NORM, 0.06f, -88f, pointsUp = false),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0f, 0f, UPPER_LEG_LEN_NORM, -3f, attachToParentEnd = true, inheritParentRotation = false),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, UPPER_LEG_LEN_NORM, LOWER_LEG_LEN_NORM, 0f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, LOWER_LEG_LEN_NORM, FOOT_LEN_NORM, -25f, attachToParentEnd = true),
     )
 
     private fun animalSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
@@ -560,52 +601,256 @@ object RigEngine {
         return newLengthNorm to newAngleDeg
     }
 
+    fun isUpwardSlot(slot: PartSlot): Boolean = when (slot) {
+        PartSlot.HEAD,
+        PartSlot.HAIR,
+        PartSlot.NECK,
+        PartSlot.TORSO,
+        PartSlot.EYES,
+        PartSlot.MOUTH,
+        PartSlot.JOINED_ARMS,
+        -> true
+        else -> false
+    }
+
+    /** Exact bone angle in degrees (atan2(end - start)) matching the target animation app. */
+    fun boneAngleDeg(bone: WorldBoneTransform): Float {
+        val diff = bone.end - bone.origin
+        return Math.toDegrees(kotlin.math.atan2(diff.y.toDouble(), diff.x.toDouble())).toFloat()
+    }
+
+    /** Vertical anchor offset in bone-local space (used for EYES and MOUTH anchored on HEAD bone). */
+    fun localAnchorCyForSlot(slot: PartSlot, headBoneLenPx: Float): Float = when (slot) {
+        PartSlot.EYES -> -headBoneLenPx * 0.56f
+        PartSlot.MOUTH -> -headBoneLenPx * 0.25f
+        else -> 0f
+    }
+
+    /** Returns (worldAnchor, alignRotationDeg) for single-part and multi-bone slots. */
+    fun partAnchorAndAlignAngle(slot: PartSlot, solved: SolvedRig): Pair<Offset, Float>? {
+        return when (slot) {
+            PartSlot.DHOTI_LEGS, PartSlot.DHOTI_LEGS_SEATED -> {
+                val uLegL = solved.bones[BoneId.UPPER_LEG_L] ?: return null
+                val uLegR = solved.bones[BoneId.UPPER_LEG_R] ?: return null
+                val midpoint = Offset(
+                    x = (uLegL.origin.x + uLegR.origin.x) * 0.5f,
+                    y = (uLegL.origin.y + uLegR.origin.y) * 0.5f,
+                )
+                midpoint to 0f
+            }
+            else -> {
+                val bone = solved.bones[slot.attachedBone] ?: return null
+                val angle = boneAngleDeg(bone)
+                val align = if (isUpwardSlot(slot)) angle + 90f else angle - 90f
+                bone.origin to align
+            }
+        }
+    }
+
+    /**
+     * Exact draw height multiplier formula from the target animation app:
+     * - Single parts use exact slot multipliers on bone length `len`
+     * - Multi-bone meshes (`DHOTI_LEGS*`, `FULL_ARM_*`, `FULL_LEG_*`) sum bone lengths
+     */
+    fun baseDrawHeightForSlot(slot: PartSlot, solved: SolvedRig): Float {
+        return when (slot) {
+            PartSlot.DHOTI_LEGS -> {
+                val uL = solved.bones[BoneId.UPPER_LEG_L]?.lengthPx ?: 0f
+                val uR = solved.bones[BoneId.UPPER_LEG_R]?.lengthPx ?: 0f
+                val lL = solved.bones[BoneId.LOWER_LEG_L]?.lengthPx ?: 0f
+                val lR = solved.bones[BoneId.LOWER_LEG_R]?.lengthPx ?: 0f
+                val avgThigh = (uL + uR) * 0.5f
+                val avgShin = (lL + lR) * 0.5f
+                (avgThigh + avgShin) * 1.18f
+            }
+            PartSlot.DHOTI_LEGS_SEATED -> {
+                val uL = solved.bones[BoneId.UPPER_LEG_L]?.lengthPx ?: 0f
+                val uR = solved.bones[BoneId.UPPER_LEG_R]?.lengthPx ?: 0f
+                val lL = solved.bones[BoneId.LOWER_LEG_L]?.lengthPx ?: 0f
+                val lR = solved.bones[BoneId.LOWER_LEG_R]?.lengthPx ?: 0f
+                val avgThigh = (uL + uR) * 0.5f
+                val avgShin = (lL + lR) * 0.5f
+                (avgThigh + avgShin) * 0.78f
+            }
+            PartSlot.FULL_ARM_L -> {
+                val l1 = solved.bones[BoneId.UPPER_ARM_L]?.lengthPx ?: 0f
+                val l2 = solved.bones[BoneId.LOWER_ARM_L]?.lengthPx ?: 0f
+                val l3 = solved.bones[BoneId.HAND_L]?.lengthPx ?: 0f
+                (l1 + l2 + l3) * 1.12f
+            }
+            PartSlot.FULL_ARM_R -> {
+                val l1 = solved.bones[BoneId.UPPER_ARM_R]?.lengthPx ?: 0f
+                val l2 = solved.bones[BoneId.LOWER_ARM_R]?.lengthPx ?: 0f
+                val l3 = solved.bones[BoneId.HAND_R]?.lengthPx ?: 0f
+                (l1 + l2 + l3) * 1.12f
+            }
+            PartSlot.FULL_LEG_L -> {
+                val l1 = solved.bones[BoneId.UPPER_LEG_L]?.lengthPx ?: 0f
+                val l2 = solved.bones[BoneId.LOWER_LEG_L]?.lengthPx ?: 0f
+                val l3 = solved.bones[BoneId.FOOT_L]?.lengthPx ?: 0f
+                (l1 + l2 + l3) * 1.12f
+            }
+            PartSlot.FULL_LEG_R -> {
+                val l1 = solved.bones[BoneId.UPPER_LEG_R]?.lengthPx ?: 0f
+                val l2 = solved.bones[BoneId.LOWER_LEG_R]?.lengthPx ?: 0f
+                val l3 = solved.bones[BoneId.FOOT_R]?.lengthPx ?: 0f
+                (l1 + l2 + l3) * 1.12f
+            }
+            else -> {
+                val len = solved.bones[slot.attachedBone]?.lengthPx ?: 0f
+                when (slot) {
+                    PartSlot.HEAD -> len * 1.18f
+                    PartSlot.HAIR -> len * 1.48f
+                    PartSlot.NECK -> len * 1.25f
+                    PartSlot.TORSO -> len * 1.24f
+                    PartSlot.EYES -> len * 0.62f
+                    PartSlot.MOUTH -> len * 0.44f
+                    PartSlot.FOOT_L, PartSlot.FOOT_R -> len * 1.38f
+                    PartSlot.HAND_L, PartSlot.HAND_R -> len * 1.25f
+                    else -> len * 1.16f
+                }
+            }
+        }
+    }
+
+    /** Aspect ratio used ONLY for built-in vector fallback shapes (uploaded PNGs use clamped bitmap aspect). */
+    fun vectorAspectForSlot(slot: PartSlot, category: StudioCategory): Float {
+        return when (category) {
+            StudioCategory.HUMAN -> when (slot) {
+                PartSlot.HEAD -> 0.85f
+                PartSlot.HAIR -> 0.90f
+                PartSlot.EYES -> 1.85f
+                PartSlot.MOUTH -> 1.55f
+                PartSlot.NECK -> 1.15f
+                PartSlot.TORSO -> 0.68f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> 0.32f
+                PartSlot.UPPER_ARM_L, PartSlot.UPPER_ARM_R -> 0.48f
+                PartSlot.LOWER_ARM_L, PartSlot.LOWER_ARM_R -> 0.44f
+                PartSlot.HAND_L, PartSlot.HAND_R -> 0.85f
+                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> 0.32f
+                PartSlot.UPPER_LEG_L, PartSlot.UPPER_LEG_R -> 0.52f
+                PartSlot.LOWER_LEG_L, PartSlot.LOWER_LEG_R -> 0.45f
+                PartSlot.FOOT_L, PartSlot.FOOT_R -> 1.45f
+                PartSlot.JOINED_ARMS -> 1.75f
+                PartSlot.DHOTI_LEGS -> 0.82f
+                PartSlot.DHOTI_LEGS_SEATED -> 1.25f
+            }
+            StudioCategory.ANIMAL -> when (slot) {
+                PartSlot.HEAD -> 1.18f
+                PartSlot.EYES -> 2.10f
+                PartSlot.MOUTH -> 1.75f
+                PartSlot.NECK -> 0.86f
+                PartSlot.TORSO -> 1.90f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R,
+                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> 0.35f
+                else -> 0.54f
+            }
+            StudioCategory.BIRD -> when (slot) {
+                PartSlot.HEAD -> 1.08f
+                PartSlot.EYES -> 1.95f
+                PartSlot.MOUTH -> 1.85f
+                PartSlot.NECK -> 0.90f
+                PartSlot.TORSO -> 0.88f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> 0.54f
+                else -> 0.46f
+            }
+            StudioCategory.VEHICLE -> 1.0f
+        }
+    }
+
+    /**
+     * Single source of truth for preview rendering, hit-testing, and export verification.
+     * Matches the target animation app's draw formula pixel-for-pixel.
+     */
+    fun computePartDrawMetrics(
+        part: PartConfig,
+        solved: SolvedRig,
+        category: StudioCategory,
+        bitmapWidth: Int? = null,
+        bitmapHeight: Int? = null,
+        charFlipX: Boolean = false,
+    ): PartDrawMetrics? {
+        val (anchorPos, alignAngle) = partAnchorAndAlignAngle(part.slot, solved) ?: return null
+        val boneLen = solved.bones[part.slot.attachedBone]?.lengthPx ?: 0f
+        val baseSize = baseDrawHeightForSlot(part.slot, solved)
+        val rawAspect = if (bitmapWidth != null && bitmapHeight != null && bitmapHeight > 0) {
+            bitmapWidth.toFloat() / bitmapHeight.toFloat()
+        } else {
+            vectorAspectForSlot(part.slot, category)
+        }
+        val bmpAspect = rawAspect.coerceIn(MIN_BMP_ASPECT, MAX_BMP_ASPECT)
+        val drawH = baseSize * part.scale.coerceIn(MIN_PART_SCALE, MAX_PART_SCALE)
+        val drawW = drawH * bmpAspect
+        val h = solved.rigHeightPx
+        val shiftX = part.offsetXNorm * h * OFFSET_NORM_SCALE
+        val shiftY = part.offsetYNorm * h * OFFSET_NORM_SCALE
+        val cy = localAnchorCyForSlot(part.slot, boneLen)
+        val left = -drawW * part.pivotX
+        val right = drawW * (1f - part.pivotX)
+        val top = cy - drawH * part.pivotY
+        val bottom = cy + drawH * (1f - part.pivotY)
+        return PartDrawMetrics(
+            anchorPos = anchorPos,
+            alignAngleDeg = alignAngle,
+            shiftX = shiftX,
+            shiftY = shiftY,
+            drawW = drawW,
+            drawH = drawH,
+            left = left,
+            top = top,
+            right = right,
+            bottom = bottom,
+            anchorCy = cy,
+            pivotPx = Offset(part.pivotX * drawW, part.pivotY * drawH),
+            totalRotationDeg = part.rotationDeg,
+            flipX = charFlipX,
+        )
+    }
+
     /** Approximate bounding box size (in px) for a PartSlot when rendering vector fallback or scaling uploaded PNG. */
     fun defaultSlotBoxPx(slot: PartSlot, rigHeightPx: Float, category: StudioCategory): Pair<Float, Float> {
         val h = rigHeightPx
-        return when (category) {
+        val baseH = when (category) {
             StudioCategory.HUMAN -> when (slot) {
-                PartSlot.HEAD -> h * 0.17f to h * 0.19f
-                PartSlot.HAIR -> h * 0.20f to h * 0.16f
-                PartSlot.EYES -> h * 0.12f to h * 0.045f
-                PartSlot.MOUTH -> h * 0.075f to h * 0.04f
-                PartSlot.NECK -> h * 0.075f to h * 0.075f
-                PartSlot.TORSO -> h * 0.21f to h * 0.28f
-                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> h * 0.095f to h * 0.31f
-                PartSlot.UPPER_ARM_L, PartSlot.UPPER_ARM_R -> h * 0.075f to h * 0.17f
-                PartSlot.LOWER_ARM_L, PartSlot.LOWER_ARM_R -> h * 0.065f to h * 0.155f
-                PartSlot.HAND_L, PartSlot.HAND_R -> h * 0.065f to h * 0.075f
-                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> h * 0.12f to h * 0.38f
-                PartSlot.UPPER_LEG_L, PartSlot.UPPER_LEG_R -> h * 0.095f to h * 0.205f
-                PartSlot.LOWER_LEG_L, PartSlot.LOWER_LEG_R -> h * 0.08f to h * 0.195f
-                PartSlot.FOOT_L, PartSlot.FOOT_R -> h * 0.11f to h * 0.06f
-                PartSlot.JOINED_ARMS -> h * 0.28f to h * 0.16f
-                PartSlot.DHOTI_LEGS -> h * 0.26f to h * 0.34f
-                PartSlot.DHOTI_LEGS_SEATED -> h * 0.28f to h * 0.22f
+                PartSlot.HEAD -> HEAD_LEN_NORM * h * 1.18f
+                PartSlot.HAIR -> HEAD_LEN_NORM * h * 1.48f
+                PartSlot.EYES -> HEAD_LEN_NORM * h * 0.62f
+                PartSlot.MOUTH -> HEAD_LEN_NORM * h * 0.44f
+                PartSlot.NECK -> NECK_LEN_NORM * h * 1.25f
+                PartSlot.TORSO -> TORSO_LEN_NORM * h * 1.24f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> (UPPER_ARM_LEN_NORM + LOWER_ARM_LEN_NORM + HAND_LEN_NORM) * h * 1.12f
+                PartSlot.UPPER_ARM_L, PartSlot.UPPER_ARM_R -> UPPER_ARM_LEN_NORM * h * 1.16f
+                PartSlot.LOWER_ARM_L, PartSlot.LOWER_ARM_R -> LOWER_ARM_LEN_NORM * h * 1.16f
+                PartSlot.HAND_L, PartSlot.HAND_R -> HAND_LEN_NORM * h * 1.25f
+                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> (UPPER_LEG_LEN_NORM + LOWER_LEG_LEN_NORM + FOOT_LEN_NORM) * h * 1.12f
+                PartSlot.UPPER_LEG_L, PartSlot.UPPER_LEG_R -> UPPER_LEG_LEN_NORM * h * 1.16f
+                PartSlot.LOWER_LEG_L, PartSlot.LOWER_LEG_R -> LOWER_LEG_LEN_NORM * h * 1.16f
+                PartSlot.FOOT_L, PartSlot.FOOT_R -> FOOT_LEN_NORM * h * 1.38f
+                PartSlot.JOINED_ARMS -> TORSO_LEN_NORM * h * 1.16f
+                PartSlot.DHOTI_LEGS -> (UPPER_LEG_LEN_NORM + LOWER_LEG_LEN_NORM) * h * 1.18f
+                PartSlot.DHOTI_LEGS_SEATED -> (UPPER_LEG_LEN_NORM + LOWER_LEG_LEN_NORM) * h * 0.78f
             }
-
             StudioCategory.ANIMAL -> when (slot) {
-                PartSlot.HEAD -> h * 0.19f to h * 0.16f
-                PartSlot.EYES -> h * 0.09f to h * 0.04f
-                PartSlot.MOUTH -> h * 0.08f to h * 0.045f
-                PartSlot.NECK -> h * 0.12f to h * 0.14f
-                PartSlot.TORSO -> h * 0.42f to h * 0.22f
+                PartSlot.HEAD -> h * 0.16f
+                PartSlot.EYES -> h * 0.04f
+                PartSlot.MOUTH -> h * 0.045f
+                PartSlot.NECK -> h * 0.14f
+                PartSlot.TORSO -> h * 0.22f
                 PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R,
-                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> h * 0.09f to h * 0.26f
-                else -> h * 0.075f to h * 0.14f
+                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> h * 0.26f
+                else -> h * 0.14f
             }
-
             StudioCategory.BIRD -> when (slot) {
-                PartSlot.HEAD -> h * 0.14f to h * 0.13f
-                PartSlot.EYES -> h * 0.07f to h * 0.035f
-                PartSlot.MOUTH -> h * 0.085f to h * 0.045f
-                PartSlot.NECK -> h * 0.08f to h * 0.09f
-                PartSlot.TORSO -> h * 0.22f to h * 0.25f
-                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> h * 0.14f to h * 0.26f
-                else -> h * 0.055f to h * 0.12f
+                PartSlot.HEAD -> h * 0.13f
+                PartSlot.EYES -> h * 0.035f
+                PartSlot.MOUTH -> h * 0.045f
+                PartSlot.NECK -> h * 0.09f
+                PartSlot.TORSO -> h * 0.25f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> h * 0.26f
+                else -> h * 0.12f
             }
-
-            StudioCategory.VEHICLE -> h * 0.2f to h * 0.2f
+            StudioCategory.VEHICLE -> h * 0.2f
         }
+        return (baseH * vectorAspectForSlot(slot, category)) to baseH
     }
 }

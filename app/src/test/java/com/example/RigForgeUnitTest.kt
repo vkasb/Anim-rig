@@ -106,9 +106,9 @@ class RigForgeUnitTest {
         val part = base.getPart(PartSlot.FULL_ARM_L)
         val projected = solved.projectPartOrigin(part)
         val delta = projected - bone.origin
-        // Offset magnitude must stay exactly 0.1 * 400 = 40px and follow bone rotation
-        assertTrue(abs(delta.getDistance() - 40f) < 0.5f)
-        assertTrue(abs(delta.x) > 35f) // Rotated horizontally near 90°
+        // Offset magnitude must stay exactly 0.1 * 400 * 0.45 = 18px and follow bone rotation
+        assertTrue(abs(delta.getDistance() - 18f) < 0.5f)
+        assertTrue(abs(delta.x) > 15f) // Rotated horizontally near 90°
     }
 
     @Test
@@ -258,8 +258,9 @@ class RigForgeUnitTest {
         assertTrue((solvedBefore.bones[BoneId.UPPER_ARM_R]!!.origin - solvedBefore.bones[BoneId.CLAVICLE_R]!!.end).getDistance() < 0.5f)
 
         val rootOrigin = solvedBefore.bones[BoneId.ROOT]!!.origin
-        assertTrue((solvedBefore.bones[BoneId.HIP_L]!!.origin - rootOrigin).getDistance() < 0.5f)
-        assertTrue((solvedBefore.bones[BoneId.HIP_R]!!.origin - rootOrigin).getDistance() < 0.5f)
+        val expectedHipStart = rootOrigin + Offset(0f, RigEngine.LEG_HIP_Y_OFFSET_NORM * 400f)
+        assertTrue((solvedBefore.bones[BoneId.HIP_L]!!.origin - expectedHipStart).getDistance() < 0.5f)
+        assertTrue((solvedBefore.bones[BoneId.HIP_R]!!.origin - expectedHipStart).getDistance() < 0.5f)
         assertTrue((solvedBefore.bones[BoneId.UPPER_LEG_L]!!.origin - solvedBefore.bones[BoneId.HIP_L]!!.end).getDistance() < 0.5f)
         assertTrue((solvedBefore.bones[BoneId.UPPER_LEG_R]!!.origin - solvedBefore.bones[BoneId.HIP_R]!!.end).getDistance() < 0.5f)
 
@@ -357,12 +358,12 @@ class RigForgeUnitTest {
         assertTrue(solved.bones[BoneId.UPPER_LEG_L]!!.end.x < solved.bones[BoneId.UPPER_LEG_R]!!.end.x)
         assertTrue(solved.bones[BoneId.LOWER_LEG_L]!!.end.x < solved.bones[BoneId.LOWER_LEG_R]!!.end.x)
 
-        // Face parts vertical order: Hair (highest / lowest Y) above Eyes above Mouth above Neck/Chin
-        val hairY = solved.projectPartOrigin(project.sideView.getPart(PartSlot.HAIR)).y
+        // Face parts vertical order: crown (HEAD.end) above Eyes (-0.56 * len) above Mouth (-0.25 * len) above Chin/Neck (HEAD.origin)
+        val crownY = solved.bones[BoneId.HEAD]!!.end.y
         val eyesY = solved.projectPartOrigin(project.sideView.getPart(PartSlot.EYES)).y
         val mouthY = solved.projectPartOrigin(project.sideView.getPart(PartSlot.MOUTH)).y
         val neckY = solved.bones[BoneId.HEAD]!!.origin.y
-        assertTrue("Hair ($hairY) should sit above Eyes ($eyesY)", hairY < eyesY)
+        assertTrue("Crown ($crownY) should sit above Eyes ($eyesY)", crownY < eyesY)
         assertTrue("Eyes ($eyesY) should sit above Mouth ($mouthY)", eyesY < mouthY)
         assertTrue("Mouth ($mouthY) should sit above Chin/Neck ($neckY)", mouthY < neckY)
     }
@@ -411,6 +412,114 @@ class RigForgeUnitTest {
         val p2 = parsed.sideView.customBones.first { it.id == "chain_2" }
         assertEquals("chain_1", p2.parentCustomBoneId)
         assertTrue(p2.attachToParentEnd)
+    }
+
+    @Test
+    fun targetAppExactConstants_boneLengthsDrawFormulasPivotsAndEyesHygiene() {
+        val h = 1000f
+        val hipY = 500f
+        val project = RigTemplates.createProject(StudioCategory.HUMAN)
+        val solved = RigEngine.solveRig(
+            viewRig = project.sideView,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(500f, hipY),
+            rigHeightPx = h,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        // 1. Exact human bone lengths & zero waist gap
+        assertEquals(0.255f * h, solved.bones[BoneId.TORSO]!!.lengthPx, 0.05f)
+        assertEquals(0.038f * h, solved.bones[BoneId.NECK]!!.lengthPx, 0.05f)
+        assertEquals(0.245f * h, solved.bones[BoneId.HEAD]!!.lengthPx, 0.05f)
+        assertEquals(0.132f * h, solved.bones[BoneId.UPPER_ARM_L]!!.lengthPx, 0.05f)
+        assertEquals(0.122f * h, solved.bones[BoneId.LOWER_ARM_L]!!.lengthPx, 0.05f)
+        assertEquals(0.055f * h, solved.bones[BoneId.HAND_L]!!.lengthPx, 0.05f)
+        assertEquals(0.155f * h, solved.bones[BoneId.UPPER_LEG_L]!!.lengthPx, 0.05f)
+        assertEquals(0.155f * h, solved.bones[BoneId.LOWER_LEG_L]!!.lengthPx, 0.05f)
+        assertEquals(0.060f * h, solved.bones[BoneId.FOOT_L]!!.lengthPx, 0.05f)
+        assertEquals(hipY, solved.bones[BoneId.TORSO]!!.origin.y, 0.05f)
+        assertEquals(hipY + 0.01f * h, solved.bones[BoneId.HIP_L]!!.origin.y, 0.05f)
+
+        // 2. Exact single-part draw formulas (including EYES/MOUTH cy & bitmap aspect/scale clamping)
+        val headLen = solved.bones[BoneId.HEAD]!!.lengthPx
+        val eyesMetrics = RigEngine.computePartDrawMetrics(
+            part = project.sideView.getPart(PartSlot.EYES).copy(offsetXNorm = 0.2f, offsetYNorm = -0.1f, scale = 20f),
+            solved = solved,
+            category = StudioCategory.HUMAN,
+            bitmapWidth = 500,
+            bitmapHeight = 100, // 5.0 clamped to 4.0
+        )!!
+        assertEquals(headLen * 0.62f * 12.0f, eyesMetrics.drawH, 0.1f)
+        assertEquals(eyesMetrics.drawH * 4.0f, eyesMetrics.drawW, 0.1f)
+        assertEquals(-headLen * 0.56f, eyesMetrics.anchorCy, 0.05f)
+        assertEquals(0.2f * h * 0.45f, eyesMetrics.shiftX, 0.05f)
+        assertEquals(-0.1f * h * 0.45f, eyesMetrics.shiftY, 0.05f)
+        assertEquals(0f, eyesMetrics.alignAngleDeg, 0.05f) // HEAD straight up (-90 + 90 = 0)
+
+        val mouthMetrics = RigEngine.computePartDrawMetrics(
+            part = project.sideView.getPart(PartSlot.MOUTH),
+            solved = solved,
+            category = StudioCategory.HUMAN,
+        )!!
+        assertEquals(-headLen * 0.25f, mouthMetrics.anchorCy, 0.05f)
+        assertEquals(headLen * 0.44f, mouthMetrics.drawH, 0.05f)
+
+        // 3. Exact multi-bone mesh draw heights
+        val dhoti = RigEngine.computePartDrawMetrics(
+            part = project.sideView.getPart(PartSlot.DHOTI_LEGS),
+            solved = solved,
+            category = StudioCategory.HUMAN,
+        )!!
+        val expectedMid = (solved.bones[BoneId.UPPER_LEG_L]!!.origin + solved.bones[BoneId.UPPER_LEG_R]!!.origin) * 0.5f
+        assertTrue((dhoti.anchorPos - expectedMid).getDistance() < 0.05f)
+        assertEquals((0.155f + 0.155f) * h * 1.18f, dhoti.drawH, 0.1f)
+
+        val dhotiSeated = RigEngine.computePartDrawMetrics(
+            part = project.sideView.getPart(PartSlot.DHOTI_LEGS_SEATED),
+            solved = solved,
+            category = StudioCategory.HUMAN,
+        )!!
+        assertEquals((0.155f + 0.155f) * h * 0.78f, dhotiSeated.drawH, 0.1f)
+
+        val fullArm = RigEngine.computePartDrawMetrics(
+            part = project.sideView.getPart(PartSlot.FULL_ARM_L),
+            solved = solved,
+            category = StudioCategory.HUMAN,
+        )!!
+        assertEquals((0.132f + 0.122f + 0.055f) * h * 1.12f, fullArm.drawH, 0.1f)
+
+        // 4. Exact defaultPivot() & zero default offsets
+        assertEquals(0.85f, PartSlot.HEAD.defaultPivotY, 0.001f)
+        assertEquals(0.45f, PartSlot.HAIR.defaultPivotY, 0.001f)
+        assertEquals(0.88f, PartSlot.NECK.defaultPivotY, 0.001f)
+        assertEquals(0.88f, PartSlot.TORSO.defaultPivotY, 0.001f)
+        assertEquals(0.08f, PartSlot.DHOTI_LEGS.defaultPivotY, 0.001f)
+        assertEquals(0.18f, PartSlot.DHOTI_LEGS_SEATED.defaultPivotY, 0.001f)
+        assertEquals(0.06f, PartSlot.FULL_ARM_L.defaultPivotY, 0.001f)
+        assertEquals(0.06f, PartSlot.FULL_LEG_R.defaultPivotY, 0.001f)
+        assertEquals(0.20f, PartSlot.HAND_L.defaultPivotY, 0.001f)
+        assertEquals(0.35f, PartSlot.FOOT_L.defaultPivotX, 0.001f)
+        assertEquals(0.45f, PartSlot.FOOT_L.defaultPivotY, 0.001f)
+        assertEquals(0.14f, PartSlot.UPPER_ARM_L.defaultPivotY, 0.001f)
+        assertTrue(project.sideView.parts.all { it.offsetXNorm == 0f && it.offsetYNorm == 0f })
+
+        // 5. headIncludesEyes suppresses separate EYES PNG on export
+        val withFaceEyes = project.copy(headIncludesEyes = true).updateView(ViewSide.SIDE) { view ->
+            view.updatePart(PartSlot.HEAD) { it.copy(localAssetId = "face_png", useVectorFallback = false) }
+                .updatePart(PartSlot.EYES) { it.copy(localAssetId = "eyes_png", visible = true, useVectorFallback = false) }
+        }.let { it.copy(frontView = it.sideView) }
+
+        val manifest = ManifestSerializer.buildCharacterManifestV4(withFaceEyes)
+        assertTrue(manifest.assetEntries.none { it.first.contains("eyes") })
+        val json = JSONObject(manifest.manifestJson)
+        assertTrue(json.getBoolean("headIncludesEyes"))
+        val parts = json.getJSONArray("parts")
+        val eyesObj = (0 until parts.length()).map { parts.getJSONObject(it) }.first { it.getString("slot") == "EYES" }
+        assertFalse(eyesObj.getBoolean("visible"))
+        assertEquals("", eyesObj.getString("assetEntry"))
     }
 }
 

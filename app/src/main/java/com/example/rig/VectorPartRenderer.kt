@@ -89,26 +89,29 @@ object VectorPartRenderer {
             }
 
             PartSlot.HAIR -> {
+                // Vector hair cap aligned to sit cleanly across the crown of the head (uploaded PNGs use exact box bounds)
+                val crownTop = top - h * 0.23f
+                val capH = h * 0.34f
                 val path = Path().apply {
-                    moveTo(left + w * 0.06f, top + h * 0.68f)
+                    moveTo(left + w * 0.14f, crownTop + capH * 0.92f)
                     cubicTo(
-                        left + w * 0.02f, top + h * 0.04f,
-                        left + w * 0.98f, top + h * 0.04f,
-                        left + w * 0.92f, top + h * 0.52f,
+                        left + w * 0.12f, crownTop + capH * 0.04f,
+                        left + w * 0.88f, crownTop + capH * 0.04f,
+                        left + w * 0.84f, crownTop + capH * 0.66f,
                     )
                     if (isFront) {
                         cubicTo(
-                            left + w * 0.72f, top + h * 0.32f,
-                            left + w * 0.28f, top + h * 0.32f,
-                            left + w * 0.06f, top + h * 0.68f,
+                            left + w * 0.68f, crownTop + capH * 0.42f,
+                            left + w * 0.32f, crownTop + capH * 0.42f,
+                            left + w * 0.14f, crownTop + capH * 0.92f,
                         )
                     } else {
                         cubicTo(
-                            left + w * 0.72f, top + h * 0.30f,
-                            left + w * 0.34f, top + h * 0.36f,
-                            left + w * 0.24f, top + h * 0.74f,
+                            left + w * 0.68f, crownTop + capH * 0.40f,
+                            left + w * 0.36f, crownTop + capH * 0.50f,
+                            left + w * 0.24f, crownTop + capH * 1.15f,
                         )
-                        lineTo(left + w * 0.06f, top + h * 0.68f)
+                        lineTo(left + w * 0.14f, crownTop + capH * 0.92f)
                     }
                     close()
                 }
@@ -118,39 +121,40 @@ object VectorPartRenderer {
 
             PartSlot.EYES -> {
                 val eyeScaleY = (1f - animPose.blinkAmount * 0.88f).coerceAtLeast(0.12f)
-                val eyeH = h * 0.78f * eyeScaleY
+                val eyeH = h * 0.28f * eyeScaleY
                 val eyeY = cy - eyeH * 0.5f
                 if (isFront) {
-                    val ew = w * 0.24f
-                    drawOval(Color.White, Offset(cx - w * 0.30f, eyeY), Size(ew, eyeH))
-                    drawOval(outline, Offset(cx - w * 0.30f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
+                    val ew = w * 0.14f
+                    drawOval(Color.White, Offset(cx - w * 0.20f, eyeY), Size(ew, eyeH))
+                    drawOval(outline, Offset(cx - w * 0.20f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
                     drawOval(Color.White, Offset(cx + w * 0.06f, eyeY), Size(ew, eyeH))
                     drawOval(outline, Offset(cx + w * 0.06f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
-                    val pSize = (ew * 0.54f).coerceAtMost(eyeH)
-                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx - w * 0.18f, cy))
-                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + w * 0.18f, cy))
+                    val pSize = (ew * 0.56f).coerceAtMost(eyeH)
+                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx - w * 0.13f, cy))
+                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + w * 0.13f, cy))
                 } else {
-                    val ew = w * 0.26f
-                    drawOval(Color.White, Offset(cx - ew * 0.15f, eyeY), Size(ew, eyeH))
-                    drawOval(outline, Offset(cx - ew * 0.15f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
-                    val pSize = (ew * 0.54f).coerceAtMost(eyeH)
-                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + ew * 0.48f, cy))
+                    val ew = w * 0.16f
+                    drawOval(Color.White, Offset(cx + w * 0.01f, eyeY), Size(ew, eyeH))
+                    drawOval(outline, Offset(cx + w * 0.01f, eyeY), Size(ew, eyeH), style = Stroke(strokeW * 0.45f))
+                    val pSize = (ew * 0.56f).coerceAtMost(eyeH)
+                    drawCircle(Color(0xFF0F172A), pSize * 0.5f, Offset(cx + w * 0.12f, cy))
                 }
             }
 
             PartSlot.MOUTH -> {
                 val open = animPose.talkMouthOpen
                 if (open > 0.08f) {
-                    val mh = h * (0.28f + 0.52f * open)
+                    val mh = h * (0.14f + 0.24f * open)
                     drawOval(
                         Color(0xFF7F1D1D),
-                        Offset(cx - w * 0.24f, cy - mh * 0.5f),
-                        Size(w * 0.48f, mh),
+                        Offset(cx - w * 0.16f + if (isFront) 0f else w * 0.08f, cy - mh * 0.5f),
+                        Size(w * 0.32f, mh),
                     )
                 } else {
+                    val sx = cx + if (isFront) 0f else w * 0.08f
                     val smile = Path().apply {
-                        moveTo(cx - w * 0.28f, cy - h * 0.08f)
-                        quadraticTo(cx, cy + h * 0.32f, cx + w * 0.28f, cy - h * 0.08f)
+                        moveTo(sx - w * 0.16f, cy - h * 0.05f)
+                        quadraticTo(sx, cy + h * 0.18f, sx + w * 0.16f, cy - h * 0.05f)
                     }
                     drawPath(smile, Color(0xFF7C2D12), style = Stroke(strokeW * 1.15f))
                 }
@@ -225,8 +229,9 @@ object VectorPartRenderer {
             }
 
             PartSlot.FOOT_L, PartSlot.FOOT_R -> {
-                drawRoundRect(hair, Offset(left + w * 0.06f, top + h * 0.12f), Size(w * 0.88f, h * 0.78f), CornerRadius(h * 0.38f, h * 0.38f))
-                drawRoundRect(outline, Offset(left + w * 0.06f, top + h * 0.12f), Size(w * 0.88f, h * 0.78f), CornerRadius(h * 0.38f, h * 0.38f), style = Stroke(strokeW * 0.8f))
+                // Local +Y aligns forward along FOOT bone (ankle -> toe) after boneAngleDeg - 90°
+                drawRoundRect(hair, Offset(left + w * 0.22f, top + h * 0.08f), Size(w * 0.56f, h * 0.84f), CornerRadius(w * 0.26f, w * 0.26f))
+                drawRoundRect(outline, Offset(left + w * 0.22f, top + h * 0.08f), Size(w * 0.56f, h * 0.84f), CornerRadius(w * 0.26f, w * 0.26f), style = Stroke(strokeW * 0.8f))
             }
 
             PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> {

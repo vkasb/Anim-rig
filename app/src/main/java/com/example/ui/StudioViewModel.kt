@@ -376,7 +376,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
                     }
-                    _events.tryEmit(StudioEvent.Toast("Attached PNG to ${slot.displayName}"))
+                    if (slot == PartSlot.HEAD) {
+                        _events.tryEmit(
+                            StudioEvent.Toast("Head PNG attached. If it already has eyes, enable 'Face already has eyes' to hide separate EYES.")
+                        )
+                    } else {
+                        _events.tryEmit(StudioEvent.Toast("Attached PNG to ${slot.displayName}"))
+                    }
                 }
 
                 PendingImageTarget.CUSTOM_BONE -> {
@@ -446,6 +452,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 view.updatePart(slot) { it.copy(visible = !current.visible) }
             }
         }
+    }
+
+    fun setHeadIncludesEyes(enabled: Boolean) {
+        mutateActiveCharacter(pushUndo = true) { project ->
+            val updated = project.copy(headIncludesEyes = enabled)
+            updated.updateView(ViewSide.SIDE) { view ->
+                view.updatePart(PartSlot.EYES) { it.copy(visible = !enabled) }
+            }
+        }
+        refreshEstimatedSize()
     }
 
     fun switchLimbMode(group: PartGroup, useFull: Boolean) {
@@ -784,8 +800,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun applyCanvasDrag(screenDeltaPx: Offset, rigHeightPx: Float, frameAngleDeg: Float) {
         if (rigHeightPx <= 1f) return
         val localDeltaPx = RigMath.inverseRotate(screenDeltaPx, frameAngleDeg)
-        val dxNorm = localDeltaPx.x / rigHeightPx
-        val dyNorm = localDeltaPx.y / rigHeightPx
+        val offsetScale = (rigHeightPx * RigEngine.OFFSET_NORM_SCALE).coerceAtLeast(1f)
+        val dxNorm = localDeltaPx.x / offsetScale
+        val dyNorm = localDeltaPx.y / offsetScale
 
         val state = _uiState.value
         if (state.selectedCustomBoneId == null && state.editMode == EditMode.PART_PNG) {

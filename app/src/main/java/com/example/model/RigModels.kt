@@ -83,40 +83,40 @@ enum class PartSlot(
     val defaultLayer: Int,
     val isFullLimb: Boolean = false,
 ) {
-    HEAD("Head", PartGroup.CORE, BoneId.HEAD, 0.5f, 0.85f, 10),
-    HAIR("Hair", PartGroup.CORE, BoneId.HEAD, 0.5f, 0.50f, 14),
-    EYES("Eyes", PartGroup.CORE, BoneId.HEAD, 0.5f, 0.50f, 12),
-    MOUTH("Mouth", PartGroup.CORE, BoneId.HEAD, 0.5f, 0.50f, 12),
-    NECK("Neck", PartGroup.CORE, BoneId.NECK, 0.5f, 0.85f, 5),
-    TORSO("Torso", PartGroup.CORE, BoneId.TORSO, 0.5f, 0.90f, 4),
+    HEAD("Head", PartGroup.CORE, BoneId.HEAD, 0.50f, 0.85f, 10),
+    HAIR("Hair", PartGroup.CORE, BoneId.HEAD, 0.50f, 0.45f, 14),
+    EYES("Eyes", PartGroup.CORE, BoneId.HEAD, 0.50f, 0.50f, 12),
+    MOUTH("Mouth", PartGroup.CORE, BoneId.HEAD, 0.50f, 0.50f, 12),
+    NECK("Neck", PartGroup.CORE, BoneId.NECK, 0.50f, 0.88f, 5),
+    TORSO("Torso", PartGroup.CORE, BoneId.TORSO, 0.50f, 0.88f, 4),
 
     // Left arm strictly behind ALL legs and torso
-    FULL_ARM_L("Full Arm L", PartGroup.ARM_L, BoneId.UPPER_ARM_L, 0.5f, 0.12f, -9, isFullLimb = true),
-    UPPER_ARM_L("Upper Arm L", PartGroup.ARM_L, BoneId.UPPER_ARM_L, 0.5f, 0.16f, -10),
-    LOWER_ARM_L("Lower Arm L", PartGroup.ARM_L, BoneId.LOWER_ARM_L, 0.5f, 0.14f, -9),
-    HAND_L("Hand L", PartGroup.ARM_L, BoneId.HAND_L, 0.5f, 0.2f, -8),
+    FULL_ARM_L("Full Arm L", PartGroup.ARM_L, BoneId.UPPER_ARM_L, 0.50f, 0.06f, -9, isFullLimb = true),
+    UPPER_ARM_L("Upper Arm L", PartGroup.ARM_L, BoneId.UPPER_ARM_L, 0.50f, 0.14f, -10),
+    LOWER_ARM_L("Lower Arm L", PartGroup.ARM_L, BoneId.LOWER_ARM_L, 0.50f, 0.14f, -9),
+    HAND_L("Hand L", PartGroup.ARM_L, BoneId.HAND_L, 0.50f, 0.20f, -8),
 
     // Right arm in front of torso
-    FULL_ARM_R("Full Arm R", PartGroup.ARM_R, BoneId.UPPER_ARM_R, 0.5f, 0.12f, 16, isFullLimb = true),
-    UPPER_ARM_R("Upper Arm R", PartGroup.ARM_R, BoneId.UPPER_ARM_R, 0.5f, 0.16f, 15),
-    LOWER_ARM_R("Lower Arm R", PartGroup.ARM_R, BoneId.LOWER_ARM_R, 0.5f, 0.14f, 16),
-    HAND_R("Hand R", PartGroup.ARM_R, BoneId.HAND_R, 0.5f, 0.2f, 17),
+    FULL_ARM_R("Full Arm R", PartGroup.ARM_R, BoneId.UPPER_ARM_R, 0.50f, 0.06f, 16, isFullLimb = true),
+    UPPER_ARM_R("Upper Arm R", PartGroup.ARM_R, BoneId.UPPER_ARM_R, 0.50f, 0.14f, 15),
+    LOWER_ARM_R("Lower Arm R", PartGroup.ARM_R, BoneId.LOWER_ARM_R, 0.50f, 0.14f, 16),
+    HAND_R("Hand R", PartGroup.ARM_R, BoneId.HAND_R, 0.50f, 0.20f, 17),
 
     // Left leg strictly behind right leg and torso, in front of left arm
-    FULL_LEG_L("Full Leg L", PartGroup.LEG_L, BoneId.UPPER_LEG_L, 0.5f, 0.08f, -4, isFullLimb = true),
-    UPPER_LEG_L("Upper Leg L", PartGroup.LEG_L, BoneId.UPPER_LEG_L, 0.5f, 0.12f, -5),
-    LOWER_LEG_L("Lower Leg L", PartGroup.LEG_L, BoneId.LOWER_LEG_L, 0.5f, 0.12f, -4),
-    FOOT_L("Foot L", PartGroup.LEG_L, BoneId.FOOT_L, 0.30f, 0.45f, -3),
+    FULL_LEG_L("Full Leg L", PartGroup.LEG_L, BoneId.UPPER_LEG_L, 0.50f, 0.06f, -4, isFullLimb = true),
+    UPPER_LEG_L("Upper Leg L", PartGroup.LEG_L, BoneId.UPPER_LEG_L, 0.50f, 0.14f, -5),
+    LOWER_LEG_L("Lower Leg L", PartGroup.LEG_L, BoneId.LOWER_LEG_L, 0.50f, 0.14f, -4),
+    FOOT_L("Foot L", PartGroup.LEG_L, BoneId.FOOT_L, 0.35f, 0.45f, -3),
 
     // Right leg in front of left leg
-    FULL_LEG_R("Full Leg R", PartGroup.LEG_R, BoneId.UPPER_LEG_R, 0.5f, 0.08f, 2, isFullLimb = true),
-    UPPER_LEG_R("Upper Leg R", PartGroup.LEG_R, BoneId.UPPER_LEG_R, 0.5f, 0.12f, 1),
-    LOWER_LEG_R("Lower Leg R", PartGroup.LEG_R, BoneId.LOWER_LEG_R, 0.5f, 0.12f, 2),
-    FOOT_R("Foot R", PartGroup.LEG_R, BoneId.FOOT_R, 0.30f, 0.45f, 3),
+    FULL_LEG_R("Full Leg R", PartGroup.LEG_R, BoneId.UPPER_LEG_R, 0.50f, 0.06f, 2, isFullLimb = true),
+    UPPER_LEG_R("Upper Leg R", PartGroup.LEG_R, BoneId.UPPER_LEG_R, 0.50f, 0.14f, 1),
+    LOWER_LEG_R("Lower Leg R", PartGroup.LEG_R, BoneId.LOWER_LEG_R, 0.50f, 0.14f, 2),
+    FOOT_R("Foot R", PartGroup.LEG_R, BoneId.FOOT_R, 0.35f, 0.45f, 3),
 
-    JOINED_ARMS("Joined Arms", PartGroup.SPECIAL, BoneId.TORSO, 0.5f, 0.18f, 18),
-    DHOTI_LEGS("Dhoti Legs", PartGroup.SPECIAL, BoneId.ROOT, 0.5f, 0.08f, 3),
-    DHOTI_LEGS_SEATED("Dhoti Seated", PartGroup.SPECIAL, BoneId.ROOT, 0.5f, 0.15f, 3);
+    JOINED_ARMS("Joined Arms", PartGroup.SPECIAL, BoneId.TORSO, 0.50f, 0.18f, 18),
+    DHOTI_LEGS("Dhoti Legs", PartGroup.SPECIAL, BoneId.ROOT, 0.50f, 0.08f, 3),
+    DHOTI_LEGS_SEATED("Dhoti Seated", PartGroup.SPECIAL, BoneId.ROOT, 0.50f, 0.18f, 3);
 
     val lowerName: String get() = name.lowercase()
 
@@ -222,6 +222,8 @@ data class CharacterProject(
     val pantsColorHex: Long = 0xFF1E293BL,
     val hairColorHex: Long = 0xFF1C1917L,
     val defaultFrontView: Boolean = false,
+    /** When true, the uploaded HEAD PNG already includes eyes; separate EYES overlay is hidden & never exported. */
+    val headIncludesEyes: Boolean = false,
     val sideView: ViewRigData,
     val frontView: ViewRigData,
 ) {

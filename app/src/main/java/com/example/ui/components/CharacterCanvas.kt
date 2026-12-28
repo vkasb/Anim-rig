@@ -247,8 +247,10 @@ fun CharacterCanvas(
                             val visibleParts = curViewRig.parts.filter { it.visible }
                             val nearestPart = visibleParts.minByOrNull { part ->
                                 val pt = solved.projectPartOrigin(part)
-                                val (bw, bh) = RigEngine.defaultSlotBoxPx(part.slot, solved.rigHeightPx, curCategory)
-                                val mid = pt + Offset(0f, (0.5f - part.pivotY) * bh * part.scale)
+                                val metrics = RigEngine.computePartDrawMetrics(part, solved, curCategory)
+                                val bw = metrics?.drawW ?: 40f
+                                val bh = metrics?.drawH ?: 40f
+                                val mid = pt + Offset(0f, (0.5f - part.pivotY) * bh)
                                 (worldTap - mid).getDistance() / maxOf(bw, bh, 40f)
                             }
                             if (nearestPart != null) {
@@ -287,8 +289,8 @@ fun CharacterCanvas(
                 scale(scaleX = zoom, scaleY = zoom, pivot = Offset.Zero)
                 translate(left = -center.x, top = -center.y)
             }) {
-                // Ground plane & shadow
-                val groundY = anchor.y + rigH * 0.38f
+                // Ground plane & shadow (feet bottom sits at hipY + 0.01 + 0.155 + 0.155 + 0.03 = ~0.35h)
+                val groundY = anchor.y + rigH * 0.35f
                 drawLine(
                     color = BoneCyan.copy(alpha = 0.22f),
                     start = Offset(size.width * 0.08f, groundY),
@@ -320,46 +322,43 @@ fun CharacterCanvas(
                         when (item) {
                             is RenderItem.PartItem -> {
                                 val part = item.config
-                                val bone = solved.bones[part.slot.attachedBone] ?: continue
-                                val partOrigin = solved.projectPartOrigin(part)
-                                val isSelected = selectedCustomBoneId == null && editMode == EditMode.PART_PNG && part.slot == selectedPartSlot
-                                val (baseW, baseH) = RigEngine.defaultSlotBoxPx(part.slot, rigH, project.category)
                                 val imageBitmap = if (!part.useVectorFallback) assetStore.loadImageBitmap(part.localAssetId) else null
-
-                                val drawW: Float
-                                val drawH: Float
-                                if (imageBitmap != null && imageBitmap.width > 0 && imageBitmap.height > 0) {
-                                    val aspect = imageBitmap.width.toFloat() / imageBitmap.height.toFloat()
-                                    val fitH = maxOf(baseH, baseW)
-                                    drawH = fitH * part.scale
-                                    drawW = drawH * aspect
-                                } else {
-                                    drawW = baseW * part.scale
-                                    drawH = baseH * part.scale
-                                }
-
-                                val pivotPx = Offset(part.pivotX * drawW, part.pivotY * drawH)
-                                val totalRot = bone.worldFrameAngleDeg + part.rotationDeg
+                                val metrics = RigEngine.computePartDrawMetrics(
+                                    part = part,
+                                    solved = solved,
+                                    category = project.category,
+                                    bitmapWidth = imageBitmap?.width,
+                                    bitmapHeight = imageBitmap?.height,
+                                    charFlipX = false,
+                                ) ?: continue
+                                val isSelected = selectedCustomBoneId == null && editMode == EditMode.PART_PNG && part.slot == selectedPartSlot
+                                val partOrigin = solved.projectPartOrigin(part)
 
                                 withTransform({
-                                    translate(left = partOrigin.x, top = partOrigin.y)
-                                    rotate(degrees = totalRot, pivot = Offset.Zero)
+                                    translate(left = metrics.anchorPos.x, top = metrics.anchorPos.y)
+                                    rotate(degrees = metrics.alignAngleDeg, pivot = Offset.Zero)
+                                    if (metrics.flipX) scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
+                                    translate(left = metrics.shiftX, top = metrics.shiftY)
+                                    rotate(degrees = metrics.totalRotationDeg, pivot = Offset.Zero)
                                     if (part.flipH) scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
                                 }) {
                                     if (imageBitmap != null) {
                                         drawImage(
                                             image = imageBitmap,
-                                            dstOffset = IntOffset((-pivotPx.x).roundToInt(), (-pivotPx.y).roundToInt()),
-                                            dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
+                                            dstOffset = IntOffset(metrics.left.roundToInt(), metrics.top.roundToInt()),
+                                            dstSize = IntSize(
+                                                metrics.drawW.roundToInt().coerceAtLeast(1),
+                                                metrics.drawH.roundToInt().coerceAtLeast(1),
+                                            ),
                                         )
                                     } else {
                                         drawVectorPart(
                                             slot = part.slot,
                                             project = project,
                                             viewSide = viewSide,
-                                            boxW = drawW,
-                                            boxH = drawH,
-                                            pivotPx = pivotPx,
+                                            boxW = metrics.drawW,
+                                            boxH = metrics.drawH,
+                                            pivotPx = Offset(-metrics.left, -metrics.top),
                                             animPose = solved.animPose,
                                         )
                                     }
@@ -367,8 +366,8 @@ fun CharacterCanvas(
                                     if (isSelected) {
                                         drawRect(
                                             color = PartAmber,
-                                            topLeft = Offset(-pivotPx.x, -pivotPx.y),
-                                            size = Size(drawW, drawH),
+                                            topLeft = Offset(metrics.left, metrics.top),
+                                            size = Size(metrics.drawW, metrics.drawH),
                                             style = Stroke(width = 2.2f / zoom),
                                         )
                                     }

@@ -311,25 +311,7 @@ object RigTemplates {
     }
 
     fun defaultSlotOffset(category: StudioCategory, slot: PartSlot): Pair<Float, Float> {
-        return when (category) {
-            StudioCategory.HUMAN -> when (slot) {
-                PartSlot.HAIR -> 0.0f to -0.10f
-                PartSlot.EYES -> 0.022f to -0.082f
-                PartSlot.MOUTH -> 0.028f to -0.036f
-                else -> 0.0f to 0.0f
-            }
-            StudioCategory.ANIMAL -> when (slot) {
-                PartSlot.EYES -> 0.025f to -0.072f
-                PartSlot.MOUTH -> 0.045f to -0.030f
-                else -> 0.0f to 0.0f
-            }
-            StudioCategory.BIRD -> when (slot) {
-                PartSlot.EYES -> 0.020f to -0.060f
-                PartSlot.MOUTH -> 0.048f to -0.038f
-                else -> 0.0f to 0.0f
-            }
-            StudioCategory.VEHICLE -> 0.0f to 0.0f
-        }
+        return 0.0f to 0.0f
     }
 
     fun createProject(category: StudioCategory, preset: TemplatePreset? = null): CharacterProject {
