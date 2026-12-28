@@ -1,0 +1,6 @@
+{
+  "name": "RigForge",
+  "description": "Standalone 2D character, animal, bird, vehicle, and scene rigging studio exporting portable ZIP v4 packs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

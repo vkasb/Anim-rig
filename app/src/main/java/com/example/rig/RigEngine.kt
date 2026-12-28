@@ -1,0 +1,599 @@
+package com.example.rig
+
+import androidx.compose.ui.geometry.Offset
+import com.example.model.BoneId
+import com.example.model.CustomBoneConfig
+import com.example.model.PartConfig
+import com.example.model.PartSlot
+import com.example.model.PreviewAnim
+import com.example.model.StudioCategory
+import com.example.model.ViewRigData
+import com.example.model.ViewSide
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class BoneRestSpec(
+    val attachXNorm: Float,
+    val attachYNorm: Float,
+    val lengthNorm: Float,
+    val restAngleDeg: Float = 0f,
+    val pointsUp: Boolean = false,
+    /** When true, this bone's start point stays locked directly to parent.end (never detaches). */
+    val attachToParentEnd: Boolean = false,
+    /** When true (and not tip-attached), attachment offset scales proportionally with parent.scale. */
+    val scaleAttachWithParent: Boolean = false,
+)
+
+data class WorldBoneTransform(
+    val boneId: BoneId,
+    val origin: Offset,
+    val end: Offset,
+    /** Total world frame rotation in degrees relative to rest pose (for rotating child local offsets). */
+    val worldFrameAngleDeg: Float,
+    /** Parent's world frame rotation in degrees (used to map screen drag deltas back into parent local space). */
+    val parentFrameAngleDeg: Float,
+    /** Cumulative bone rotation including rest orientation so limbs draw properly. */
+    val visualAngleDeg: Float,
+    val scale: Float,
+    val lengthPx: Float,
+)
+
+data class WorldCustomBoneTransform(
+    val config: CustomBoneConfig,
+    val origin: Offset,
+    val end: Offset,
+    val worldFrameAngleDeg: Float,
+    val parentFrameAngleDeg: Float,
+    val swayDeg: Float,
+    val lengthPx: Float,
+)
+
+data class AnimPose(
+    val rootBobYNorm: Float = 0f,
+    val rootShiftXNorm: Float = 0f,
+    val boneDeltaDeg: Map<BoneId, Float> = emptyMap(),
+    val talkMouthOpen: Float = 0f,
+    val blinkAmount: Float = 0f,
+)
+
+data class SolvedRig(
+    val rigHeightPx: Float,
+    val bones: Map<BoneId, WorldBoneTransform>,
+    val customBones: List<WorldCustomBoneTransform>,
+    val animPose: AnimPose,
+) {
+    /** Transforms a part PNG's local offset inside its attached bone's rotated frame into world canvas coordinates. */
+    fun projectPartOrigin(part: PartConfig): Offset {
+        val bone = bones[part.slot.attachedBone] ?: return Offset.Zero
+        val localOffset = Offset(part.offsetXNorm * rigHeightPx, part.offsetYNorm * rigHeightPx)
+        val rotatedOffset = RigMath.rotate(localOffset, bone.worldFrameAngleDeg)
+        return bone.origin + rotatedOffset
+    }
+
+    fun boneFrameAngle(boneId: BoneId): Float = bones[boneId]?.worldFrameAngleDeg ?: 0f
+}
+
+object RigMath {
+    fun rotate(v: Offset, angleDeg: Float): Offset {
+        if (angleDeg == 0f) return v
+        val rad = angleDeg * (PI / 180.0)
+        val c = cos(rad).toFloat()
+        val s = sin(rad).toFloat()
+        return Offset(
+            x = v.x * c - v.y * s,
+            y = v.x * s + v.y * c,
+        )
+    }
+
+    fun inverseRotate(v: Offset, angleDeg: Float): Offset = rotate(v, -angleDeg)
+
+    fun distanceToSegment(p: Offset, a: Offset, b: Offset): Float {
+        val ab = b - a
+        val lenSq = ab.x * ab.x + ab.y * ab.y
+        if (lenSq <= 0.0001f) return (p - a).getDistance()
+        val t = (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / lenSq).coerceIn(0f, 1f)
+        val proj = Offset(a.x + t * ab.x, a.y + t * ab.y)
+        return (p - proj).getDistance()
+    }
+
+    /** Returns the angle in degrees needed to rotate baseDir ((0,-1) if pointsUp else (0,1)) to match localVec. */
+    fun angleFromLocalVector(localVec: Offset, pointsUp: Boolean): Float {
+        val rad = if (pointsUp) {
+            kotlin.math.atan2(localVec.x.toDouble(), -localVec.y.toDouble())
+        } else {
+            kotlin.math.atan2(-localVec.x.toDouble(), localVec.y.toDouble())
+        }
+        return normalizeDegrees(Math.toDegrees(rad).toFloat())
+    }
+
+    fun normalizeDegrees(deg: Float): Float {
+        var d = deg % 360f
+        if (d > 180f) d -= 360f
+        if (d < -180f) d += 360f
+        return d
+    }
+}
+
+object RigEngine {
+    /**
+     * Exact rest skeleton specs normalized by rig height.
+     * Each child's (attachXNorm, attachYNorm) is in the parent bone's local coordinate frame!
+     * Positive Y goes down; negative Y goes up.
+     */
+    fun getRestSpecs(category: StudioCategory, viewSide: ViewSide): Map<BoneId, BoneRestSpec> {
+        return when (category) {
+            StudioCategory.HUMAN -> if (viewSide == ViewSide.FRONT) humanFrontSpecs() else humanSideSpecs()
+            StudioCategory.ANIMAL -> if (viewSide == ViewSide.FRONT) animalFrontSpecs() else animalSideSpecs()
+            StudioCategory.BIRD -> if (viewSide == ViewSide.FRONT) birdFrontSpecs() else birdSideSpecs()
+            StudioCategory.VEHICLE -> humanSideSpecs()
+        }
+    }
+
+    private fun humanSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0.0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0.01f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(-0.025f, -0.21f, 0.145f, -8f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -12f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, -6f, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0.025f, -0.21f, 0.145f, 8f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, -16f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, -8f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_L to BoneRestSpec(-0.02f, 0.01f, 0.18f, -5f),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 6f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.07f, -86f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0.02f, 0.01f, 0.18f, 5f),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 8f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.07f, -86f, attachToParentEnd = true),
+    )
+
+    private fun humanFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.02f, 0.25f, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, -0.25f, 0.055f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, -0.055f, 0.16f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(-0.105f, -0.21f, 0.145f, 12f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.145f, 0.135f, -4f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0.105f, -0.21f, 0.145f, -12f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.145f, 0.135f, 4f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.135f, 0.06f, 0f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_L to BoneRestSpec(-0.058f, 0.01f, 0.18f, 2f),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.175f, 0.06f, 25f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0.058f, 0.01f, 0.18f, -2f),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.18f, 0.175f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.175f, 0.06f, -25f, attachToParentEnd = true),
+    )
+
+    private fun animalSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.10f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.04f, 0.30f, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0.18f, -0.10f, 0.10f, 38f, pointsUp = true, scaleAttachWithParent = true),
+        BoneId.HEAD to BoneRestSpec(0.05f, -0.08f, 0.13f, -25f, pointsUp = true, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(0.13f, -0.02f, 0.12f, 6f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.12f, 0.12f, -4f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0.16f, -0.02f, 0.12f, -6f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.12f, 0.12f, 6f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_L to BoneRestSpec(-0.14f, -0.02f, 0.125f, 8f),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.125f, 0.12f, -10f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_R to BoneRestSpec(-0.10f, -0.02f, 0.125f, -6f),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.125f, 0.12f, 6f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.12f, 0.04f, -80f, attachToParentEnd = true),
+    )
+
+    private fun animalFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.10f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.04f, 0.22f, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, -0.18f, 0.08f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, -0.08f, 0.14f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(-0.09f, -0.04f, 0.12f, 6f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.12f, 0.12f, 0f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.12f, 0.04f, 0f, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0.09f, -0.04f, 0.12f, -6f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.12f, 0.12f, 0f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.12f, 0.04f, 0f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_L to BoneRestSpec(-0.06f, 0.01f, 0.11f, 4f),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.11f, 0.11f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.11f, 0.04f, 0f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0.06f, 0.01f, 0.11f, -4f),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.11f, 0.11f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.11f, 0.04f, 0f, attachToParentEnd = true),
+    )
+
+    private fun birdSideSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.03f, 0.22f, 20f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0.06f, -0.15f, 0.06f, -10f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0.03f, -0.06f, 0.12f, -10f, pointsUp = true, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(-0.02f, -0.11f, 0.13f, 38f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.13f, 0.10f, 18f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.10f, 0.06f, 12f, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0.02f, -0.10f, 0.13f, 32f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.13f, 0.10f, 18f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.10f, 0.06f, 12f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_L to BoneRestSpec(-0.02f, 0.01f, 0.10f, -10f),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.10f, 0.10f, 18f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.10f, 0.055f, -86f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0.02f, 0.01f, 0.10f, 6f),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.10f, 0.10f, 12f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.10f, 0.055f, -86f, attachToParentEnd = true),
+    )
+
+    private fun birdFrontSpecs(): Map<BoneId, BoneRestSpec> = mapOf(
+        BoneId.ROOT to BoneRestSpec(0f, 0f, 0.08f, 0f, pointsUp = true),
+        BoneId.TORSO to BoneRestSpec(0f, -0.03f, 0.22f, 0f, pointsUp = true),
+        BoneId.NECK to BoneRestSpec(0f, -0.18f, 0.06f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.HEAD to BoneRestSpec(0f, -0.06f, 0.12f, 0f, pointsUp = true, attachToParentEnd = true),
+        BoneId.UPPER_ARM_L to BoneRestSpec(-0.10f, -0.13f, 0.14f, 44f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_L to BoneRestSpec(0f, 0.14f, 0.10f, 12f, attachToParentEnd = true),
+        BoneId.HAND_L to BoneRestSpec(0f, 0.10f, 0.06f, 10f, attachToParentEnd = true),
+        BoneId.UPPER_ARM_R to BoneRestSpec(0.10f, -0.13f, 0.14f, -44f, scaleAttachWithParent = true),
+        BoneId.LOWER_ARM_R to BoneRestSpec(0f, 0.14f, 0.10f, -12f, attachToParentEnd = true),
+        BoneId.HAND_R to BoneRestSpec(0f, 0.10f, 0.06f, -10f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_L to BoneRestSpec(-0.05f, 0.01f, 0.10f, 4f),
+        BoneId.LOWER_LEG_L to BoneRestSpec(0f, 0.10f, 0.10f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_L to BoneRestSpec(0f, 0.10f, 0.05f, 18f, attachToParentEnd = true),
+        BoneId.UPPER_LEG_R to BoneRestSpec(0.05f, 0.01f, 0.10f, -4f),
+        BoneId.LOWER_LEG_R to BoneRestSpec(0f, 0.10f, 0.10f, 0f, attachToParentEnd = true),
+        BoneId.FOOT_R to BoneRestSpec(0f, 0.10f, 0.05f, -18f, attachToParentEnd = true),
+    )
+
+    fun evaluateAnimationPose(
+        anim: PreviewAnim,
+        timeSec: Float,
+        category: StudioCategory,
+        isFront: Boolean,
+    ): AnimPose {
+        val w = timeSec * 2f * PI.toFloat()
+        val blinkWave = sin(timeSec * 0.9f)
+        val blink = if (blinkWave > 0.97f) (blinkWave - 0.97f) / 0.03f else 0f
+        return when (anim) {
+            PreviewAnim.IDLE -> {
+                val breathe = sin(w * 0.45f)
+                val wingFlap = if (category == StudioCategory.BIRD) sin(w * 0.7f) * 8f else 0f
+                AnimPose(
+                    rootBobYNorm = breathe * 0.005f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to breathe * 1.4f,
+                        BoneId.HEAD to -breathe * 1.8f,
+                        BoneId.UPPER_ARM_L to breathe * 2.2f + wingFlap,
+                        BoneId.UPPER_ARM_R to -breathe * 2.2f - wingFlap,
+                    ),
+                    blinkAmount = blink,
+                )
+            }
+
+            PreviewAnim.WALK -> {
+                val cyc = sin(w * 0.95f)
+                val cyc2 = cos(w * 0.95f)
+                val swing = if (isFront) 14f else 28f
+                val armSwing = if (isFront) 10f else 24f
+                AnimPose(
+                    rootBobYNorm = -kotlin.math.abs(cyc) * 0.018f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to cyc2 * 3f + if (isFront) 0f else 4f,
+                        BoneId.HEAD to -cyc2 * 2f,
+                        BoneId.UPPER_LEG_L to cyc * swing,
+                        BoneId.LOWER_LEG_L to (-cyc.coerceAtMost(0f)) * 28f,
+                        BoneId.UPPER_LEG_R to -cyc * swing,
+                        BoneId.LOWER_LEG_R to (cyc.coerceAtLeast(0f)) * 28f,
+                        BoneId.UPPER_ARM_L to -cyc * armSwing,
+                        BoneId.LOWER_ARM_L to (-12f - cyc * 10f),
+                        BoneId.UPPER_ARM_R to cyc * armSwing,
+                        BoneId.LOWER_ARM_R to (-12f + cyc * 10f),
+                    ),
+                    blinkAmount = blink,
+                )
+            }
+
+            PreviewAnim.RUN -> {
+                val cyc = sin(w * 1.65f)
+                val swing = if (isFront) 20f else 44f
+                val wingFlap = if (category == StudioCategory.BIRD) sin(w * 2.4f) * 42f else 0f
+                AnimPose(
+                    rootBobYNorm = -kotlin.math.abs(cyc) * 0.036f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to if (isFront) cyc * 5f else 14f + cyc * 4f,
+                        BoneId.HEAD to if (isFront) 0f else -8f,
+                        BoneId.UPPER_LEG_L to cyc * swing,
+                        BoneId.LOWER_LEG_L to (22f + (-cyc).coerceAtLeast(0f) * 46f),
+                        BoneId.UPPER_LEG_R to -cyc * swing,
+                        BoneId.LOWER_LEG_R to (22f + cyc.coerceAtLeast(0f) * 46f),
+                        BoneId.UPPER_ARM_L to -cyc * 46f + wingFlap,
+                        BoneId.LOWER_ARM_L to -42f,
+                        BoneId.UPPER_ARM_R to cyc * 46f - wingFlap,
+                        BoneId.LOWER_ARM_R to -42f,
+                    ),
+                    blinkAmount = blink,
+                )
+            }
+
+            PreviewAnim.SIT -> {
+                val breathe = sin(w * 0.4f)
+                AnimPose(
+                    rootBobYNorm = 0.14f + breathe * 0.004f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to breathe * 1.6f + 3f,
+                        BoneId.HEAD to -breathe * 1.5f,
+                        BoneId.UPPER_LEG_L to if (isFront) -18f else -82f,
+                        BoneId.LOWER_LEG_L to if (isFront) 22f else 84f,
+                        BoneId.UPPER_LEG_R to if (isFront) 18f else -78f,
+                        BoneId.LOWER_LEG_R to if (isFront) -22f else 80f,
+                        BoneId.UPPER_ARM_L to -18f,
+                        BoneId.LOWER_ARM_L to -32f,
+                        BoneId.UPPER_ARM_R to -18f,
+                        BoneId.LOWER_ARM_R to -32f,
+                    ),
+                    blinkAmount = blink,
+                )
+            }
+
+            PreviewAnim.WAVE -> {
+                val wave = sin(w * 1.7f)
+                val breathe = sin(w * 0.45f)
+                AnimPose(
+                    rootBobYNorm = breathe * 0.005f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to -3f + breathe * 1.5f,
+                        BoneId.HEAD to 4f + wave * 3f,
+                        BoneId.UPPER_ARM_R to if (isFront) -132f + wave * 14f else -128f + wave * 16f,
+                        BoneId.LOWER_ARM_R to if (isFront) -26f + wave * 28f else -24f + wave * 30f,
+                        BoneId.HAND_R to wave * 22f,
+                        BoneId.UPPER_ARM_L to 8f,
+                        BoneId.LOWER_ARM_L to -10f,
+                    ),
+                    blinkAmount = blink,
+                )
+            }
+
+            PreviewAnim.TALK -> {
+                val mouth = (kotlin.math.abs(sin(w * 2.1f)) * 0.7f + kotlin.math.abs(sin(w * 3.4f)) * 0.3f).coerceIn(0f, 1f)
+                val gesture = sin(w * 0.9f)
+                AnimPose(
+                    rootBobYNorm = sin(w * 0.45f) * 0.004f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to gesture * 2f,
+                        BoneId.HEAD to sin(w * 1.15f) * 4.5f,
+                        BoneId.UPPER_ARM_R to -36f + gesture * 12f,
+                        BoneId.LOWER_ARM_R to -42f + cos(w * 1.4f) * 18f,
+                        BoneId.UPPER_ARM_L to -14f - gesture * 8f,
+                        BoneId.LOWER_ARM_L to -26f,
+                    ),
+                    talkMouthOpen = mouth,
+                    blinkAmount = blink,
+                )
+            }
+
+            PreviewAnim.DANCE -> {
+                val beat = sin(w * 1.35f)
+                val bounce = kotlin.math.abs(sin(w * 1.35f))
+                AnimPose(
+                    rootBobYNorm = -bounce * 0.032f,
+                    rootShiftXNorm = beat * 0.025f,
+                    boneDeltaDeg = mapOf(
+                        BoneId.TORSO to beat * 11f,
+                        BoneId.HEAD to -beat * 12f,
+                        BoneId.UPPER_ARM_L to -92f + beat * 42f,
+                        BoneId.LOWER_ARM_L to -44f - beat * 28f,
+                        BoneId.UPPER_ARM_R to -92f - beat * 42f,
+                        BoneId.LOWER_ARM_R to -44f + beat * 28f,
+                        BoneId.UPPER_LEG_L to beat * 18f,
+                        BoneId.LOWER_LEG_L to bounce * 22f,
+                        BoneId.UPPER_LEG_R to -beat * 18f,
+                        BoneId.LOWER_LEG_R to bounce * 22f,
+                    ),
+                    blinkAmount = blink,
+                )
+            }
+        }
+    }
+
+    /**
+     * Solves the complete joint-locked hierarchical rig.
+     * Used identically by Live Preview, hit-testing, and export verification.
+     */
+    fun solveRig(
+        viewRig: ViewRigData,
+        category: StudioCategory,
+        viewSide: ViewSide,
+        anchorOrigin: Offset,
+        rigHeightPx: Float,
+        anim: PreviewAnim,
+        timeSec: Float,
+        applyAnimation: Boolean = true,
+    ): SolvedRig {
+        val specs = getRestSpecs(category, viewSide)
+        val pose = if (applyAnimation) {
+            evaluateAnimationPose(anim, timeSec, category, viewSide == ViewSide.FRONT)
+        } else {
+            AnimPose()
+        }
+
+        val solved = LinkedHashMap<BoneId, WorldBoneTransform>(BoneId.entries.size)
+
+        // BoneId.entries is ordered parent-before-child.
+        for (boneId in BoneId.entries) {
+            val spec = specs[boneId] ?: BoneRestSpec(0f, 0f, 0.1f)
+            val userOffsetX = viewRig.boneXOffsets[boneId] ?: 0f
+            val userOffsetY = viewRig.boneYOffsets[boneId] ?: 0f
+            val userScale = (viewRig.boneScales[boneId] ?: 1.0f).coerceIn(
+                ViewRigData.MIN_BONE_SCALE,
+                ViewRigData.MAX_BONE_SCALE,
+            )
+            val userRotDeg = viewRig.boneRotations[boneId] ?: 0f
+            val animRotDeg = pose.boneDeltaDeg[boneId] ?: 0f
+
+            val parentTransform = boneId.parent?.let { solved[it] }
+            val parentFrameAngle = parentTransform?.worldFrameAngleDeg ?: 0f
+            val origin = when {
+                parentTransform == null -> {
+                    anchorOrigin + Offset(
+                        x = (userOffsetX + pose.rootShiftXNorm) * rigHeightPx,
+                        y = (userOffsetY + pose.rootBobYNorm) * rigHeightPx,
+                    )
+                }
+                spec.attachToParentEnd -> {
+                    // Chain-locked: child ALWAYS begins at parent's exact solved endpoint so joints never detach.
+                    val userLocal = Offset(userOffsetX * rigHeightPx, userOffsetY * rigHeightPx)
+                    parentTransform.end + RigMath.rotate(userLocal, parentFrameAngle)
+                }
+                else -> {
+                    // Non-tip child (e.g. shoulders on torso): optionally scale attachment by parent scale.
+                    val attachScale = if (spec.scaleAttachWithParent) parentTransform.scale else 1f
+                    val localAttach = Offset(
+                        x = (spec.attachXNorm + userOffsetX) * rigHeightPx,
+                        y = (spec.attachYNorm * attachScale + userOffsetY) * rigHeightPx,
+                    )
+                    parentTransform.origin + RigMath.rotate(localAttach, parentFrameAngle)
+                }
+            }
+
+            // World frame angle propagates cleanly to children and attached Part PNGs.
+            val localDeltaRot = spec.restAngleDeg + userRotDeg + animRotDeg
+            val worldFrameAngle = parentFrameAngle + localDeltaRot
+            val lengthPx = spec.lengthNorm * rigHeightPx * userScale
+            val baseDir = if (spec.pointsUp) Offset(0f, -lengthPx) else Offset(0f, lengthPx)
+            val end = origin + RigMath.rotate(baseDir, worldFrameAngle)
+
+            solved[boneId] = WorldBoneTransform(
+                boneId = boneId,
+                origin = origin,
+                end = end,
+                worldFrameAngleDeg = worldFrameAngle,
+                parentFrameAngleDeg = parentFrameAngle,
+                visualAngleDeg = if (spec.pointsUp) worldFrameAngle else worldFrameAngle,
+                scale = userScale,
+                lengthPx = lengthPx,
+            )
+        }
+
+        val solvedCustom = viewRig.customBones.mapIndexed { index, cb ->
+            val parent = solved[cb.parentBone] ?: solved[BoneId.ROOT]!!
+            val localAttach = Offset(cb.offsetXNorm * rigHeightPx, cb.offsetYNorm * rigHeightPx)
+            val origin = parent.origin + RigMath.rotate(localAttach, parent.worldFrameAngleDeg)
+            val sway = if (applyAnimation && cb.swayAmountDeg != 0f) {
+                sin((timeSec * cb.swaySpeed * 2.0 * PI) + index * 0.7).toFloat() * cb.swayAmountDeg
+            } else {
+                0f
+            }
+            val worldAngle = parent.worldFrameAngleDeg + cb.angleDeg + sway
+            val lenPx = cb.lengthNorm * rigHeightPx * cb.scale
+            val end = origin + RigMath.rotate(Offset(0f, lenPx), worldAngle)
+            WorldCustomBoneTransform(
+                config = cb,
+                origin = origin,
+                end = end,
+                worldFrameAngleDeg = worldAngle,
+                parentFrameAngleDeg = parent.worldFrameAngleDeg,
+                swayDeg = sway,
+                lengthPx = lenPx,
+            )
+        }
+
+        return SolvedRig(
+            rigHeightPx = rigHeightPx,
+            bones = solved,
+            customBones = solvedCustom,
+            animPose = pose,
+        )
+    }
+
+    /**
+     * Given a desired new screen-space endpoint (tip) for a bone, computes the exact
+     * (boneScale, boneRotationDeg) around the bone's LOCKED start point so the bone
+     * resizes/rotates cleanly and every child bone stays attached automatically.
+     */
+    fun solveEndpointToScaleAndRotation(
+        boneId: BoneId,
+        newTipScreenPos: Offset,
+        solvedRig: SolvedRig,
+        category: StudioCategory,
+        viewSide: ViewSide,
+    ): Pair<Float, Float>? {
+        val bone = solvedRig.bones[boneId] ?: return null
+        val spec = getRestSpecs(category, viewSide)[boneId] ?: return null
+        val baseLenPx = (spec.lengthNorm * solvedRig.rigHeightPx).coerceAtLeast(1f)
+        val worldVec = newTipScreenPos - bone.origin
+        val localVec = RigMath.inverseRotate(worldVec, bone.parentFrameAngleDeg)
+        val distPx = localVec.getDistance().coerceAtLeast(baseLenPx * ViewRigData.MIN_BONE_SCALE)
+        val newScale = (distPx / baseLenPx).coerceIn(ViewRigData.MIN_BONE_SCALE, ViewRigData.MAX_BONE_SCALE)
+        val animRot = solvedRig.animPose.boneDeltaDeg[boneId] ?: 0f
+        val desiredLocalAngle = RigMath.angleFromLocalVector(localVec, spec.pointsUp)
+        val newUserRot = RigMath.normalizeDegrees(desiredLocalAngle - spec.restAngleDeg - animRot)
+        return newScale to newUserRot
+    }
+
+    /**
+     * Same locked-start endpoint solver for Extra/Custom bones: returns (newLengthNorm, newAngleDeg).
+     */
+    fun solveCustomBoneEndpoint(
+        customBoneId: String,
+        newTipScreenPos: Offset,
+        solvedRig: SolvedRig,
+    ): Pair<Float, Float>? {
+        val cb = solvedRig.customBones.firstOrNull { it.config.id == customBoneId } ?: return null
+        val rigH = solvedRig.rigHeightPx.coerceAtLeast(1f)
+        val worldVec = newTipScreenPos - cb.origin
+        val localVec = RigMath.inverseRotate(worldVec, cb.parentFrameAngleDeg)
+        val scale = cb.config.scale.coerceAtLeast(0.1f)
+        val newLengthNorm = (localVec.getDistance() / (rigH * scale)).coerceIn(0.03f, 0.8f)
+        val desiredLocalAngle = RigMath.angleFromLocalVector(localVec, pointsUp = false)
+        val newAngleDeg = RigMath.normalizeDegrees(desiredLocalAngle - cb.swayDeg)
+        return newLengthNorm to newAngleDeg
+    }
+
+    /** Approximate bounding box size (in px) for a PartSlot when rendering vector fallback or scaling uploaded PNG. */
+    fun defaultSlotBoxPx(slot: PartSlot, rigHeightPx: Float, category: StudioCategory): Pair<Float, Float> {
+        val h = rigHeightPx
+        return when (category) {
+            StudioCategory.HUMAN -> when (slot) {
+                PartSlot.HEAD -> h * 0.17f to h * 0.19f
+                PartSlot.HAIR -> h * 0.20f to h * 0.16f
+                PartSlot.EYES -> h * 0.12f to h * 0.045f
+                PartSlot.MOUTH -> h * 0.075f to h * 0.04f
+                PartSlot.NECK -> h * 0.075f to h * 0.075f
+                PartSlot.TORSO -> h * 0.21f to h * 0.28f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> h * 0.095f to h * 0.31f
+                PartSlot.UPPER_ARM_L, PartSlot.UPPER_ARM_R -> h * 0.075f to h * 0.17f
+                PartSlot.LOWER_ARM_L, PartSlot.LOWER_ARM_R -> h * 0.065f to h * 0.155f
+                PartSlot.HAND_L, PartSlot.HAND_R -> h * 0.065f to h * 0.075f
+                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> h * 0.12f to h * 0.38f
+                PartSlot.UPPER_LEG_L, PartSlot.UPPER_LEG_R -> h * 0.095f to h * 0.205f
+                PartSlot.LOWER_LEG_L, PartSlot.LOWER_LEG_R -> h * 0.08f to h * 0.195f
+                PartSlot.FOOT_L, PartSlot.FOOT_R -> h * 0.11f to h * 0.06f
+                PartSlot.JOINED_ARMS -> h * 0.28f to h * 0.16f
+                PartSlot.DHOTI_LEGS -> h * 0.26f to h * 0.34f
+                PartSlot.DHOTI_LEGS_SEATED -> h * 0.28f to h * 0.22f
+            }
+
+            StudioCategory.ANIMAL -> when (slot) {
+                PartSlot.HEAD -> h * 0.19f to h * 0.16f
+                PartSlot.EYES -> h * 0.09f to h * 0.04f
+                PartSlot.MOUTH -> h * 0.08f to h * 0.045f
+                PartSlot.NECK -> h * 0.12f to h * 0.14f
+                PartSlot.TORSO -> h * 0.42f to h * 0.22f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R,
+                PartSlot.FULL_LEG_L, PartSlot.FULL_LEG_R -> h * 0.09f to h * 0.26f
+                else -> h * 0.075f to h * 0.14f
+            }
+
+            StudioCategory.BIRD -> when (slot) {
+                PartSlot.HEAD -> h * 0.14f to h * 0.13f
+                PartSlot.EYES -> h * 0.07f to h * 0.035f
+                PartSlot.MOUTH -> h * 0.085f to h * 0.045f
+                PartSlot.NECK -> h * 0.08f to h * 0.09f
+                PartSlot.TORSO -> h * 0.22f to h * 0.25f
+                PartSlot.FULL_ARM_L, PartSlot.FULL_ARM_R -> h * 0.14f to h * 0.26f
+                else -> h * 0.055f to h * 0.12f
+            }
+
+            StudioCategory.VEHICLE -> h * 0.2f to h * 0.2f
+        }
+    }
+}

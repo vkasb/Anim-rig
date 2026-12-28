@@ -1,0 +1,237 @@
+package com.example
+
+import androidx.compose.ui.geometry.Offset
+import com.example.data.ManifestSerializer
+import com.example.model.BoneId
+import com.example.model.CustomBoneConfig
+import com.example.model.PartSlot
+import com.example.model.PreviewAnim
+import com.example.model.RigTemplates
+import com.example.model.SceneConfig
+import com.example.model.SmartOverlap
+import com.example.model.StudioCategory
+import com.example.model.VehicleProject
+import com.example.model.ViewRigData
+import com.example.model.ViewSide
+import com.example.rig.RigEngine
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.math.abs
+
+@RunWith(RobolectricTestRunner::class)
+class RigForgeUnitTest {
+
+    @Test
+    fun smartOverlap_hidesSplitPartsWhenFullEnabled_andViceVersa() {
+        val initial = RigTemplates.defaultParts(StudioCategory.HUMAN)
+        val withFullArmL = SmartOverlap.applySmartOverlap(
+            parts = initial.map { if (it.slot == PartSlot.FULL_ARM_L) it.copy(visible = true) else it },
+            changedSlot = PartSlot.FULL_ARM_L,
+            isNowVisible = true,
+        )
+        assertTrue(withFullArmL.first { it.slot == PartSlot.FULL_ARM_L }.visible)
+        assertFalse(withFullArmL.first { it.slot == PartSlot.UPPER_ARM_L }.visible)
+        assertFalse(withFullArmL.first { it.slot == PartSlot.LOWER_ARM_L }.visible)
+        assertFalse(withFullArmL.first { it.slot == PartSlot.HAND_L }.visible)
+
+        val backToSplit = SmartOverlap.applySmartOverlap(
+            parts = withFullArmL.map { if (it.slot == PartSlot.LOWER_ARM_L) it.copy(visible = true) else it },
+            changedSlot = PartSlot.LOWER_ARM_L,
+            isNowVisible = true,
+        )
+        assertFalse(backToSplit.first { it.slot == PartSlot.FULL_ARM_L }.visible)
+        assertTrue(backToSplit.first { it.slot == PartSlot.LOWER_ARM_L }.visible)
+    }
+
+    @Test
+    fun rigEngine_rotatesChildOffsetsInParentLocalFrame() {
+        val base = RigTemplates.createProject(StudioCategory.HUMAN).sideView
+        val rigHeight = 400f
+        val anchor = Offset(200f, 200f)
+
+        val unrotated = RigEngine.solveRig(
+            viewRig = base.copy(boneRotations = mapOf(BoneId.TORSO to 0f)),
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = anchor,
+            rigHeightPx = rigHeight,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val rotated90 = RigEngine.solveRig(
+            viewRig = base.copy(boneRotations = mapOf(BoneId.TORSO to 90f)),
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = anchor,
+            rigHeightPx = rigHeight,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        val torsoOrigin = unrotated.bones[BoneId.TORSO]!!.origin
+        val neckVec0 = unrotated.bones[BoneId.NECK]!!.origin - torsoOrigin
+        val neckVec90 = rotated90.bones[BoneId.NECK]!!.origin - torsoOrigin
+
+        // Rotating torso by +90° CW must map (x, y) -> (-y, x)
+        assertTrue("Expected x to rotate from -y", abs(neckVec90.x - (-neckVec0.y)) < 0.5f)
+        assertTrue("Expected y to rotate from x", abs(neckVec90.y - neckVec0.x) < 0.5f)
+    }
+
+    @Test
+    fun rigEngine_appliesFullLimbPartOffsetInBoneLocalFrame() {
+        val base = RigTemplates.createProject(StudioCategory.HUMAN).sideView.updatePart(PartSlot.FULL_ARM_L) {
+            it.copy(visible = true, offsetXNorm = 0.0f, offsetYNorm = 0.1f)
+        }.setBoneRotation(BoneId.UPPER_ARM_L, 90f)
+
+        val solved = RigEngine.solveRig(
+            viewRig = base,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 200f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+        val bone = solved.bones[BoneId.UPPER_ARM_L]!!
+        val part = base.getPart(PartSlot.FULL_ARM_L)
+        val projected = solved.projectPartOrigin(part)
+        val delta = projected - bone.origin
+        // Offset magnitude must stay exactly 0.1 * 400 = 40px and follow bone rotation
+        assertTrue(abs(delta.getDistance() - 40f) < 0.5f)
+        assertTrue(abs(delta.x) > 35f) // Rotated horizontally near 90°
+    }
+
+    @Test
+    fun manifestV4_matchesExactSchemaAndPathRules() {
+        val project = RigTemplates.createProject(StudioCategory.HUMAN).copy(
+            name = "Raju",
+            roleTag = "Hero",
+            defaultFrontView = false,
+        ).updateView(ViewSide.SIDE) { view ->
+            view.updatePart(PartSlot.HEAD) { it.copy(localAssetId = "head_id_1", useVectorFallback = false) }
+                .setBoneScale(BoneId.HEAD, 5.0f) // Must clamp to 3.0
+                .copy(
+                    customBones = listOf(
+                        CustomBoneConfig(id = "cb1", name = "Scarf", parentBone = BoneId.NECK, localAssetId = "scarf_id")
+                    )
+                )
+        }.updateView(ViewSide.FRONT) { view ->
+            view.updatePart(PartSlot.HEAD) { it.copy(localAssetId = "front_head_id", useVectorFallback = false) }
+        }
+
+        val result = ManifestSerializer.buildCharacterManifestV4(project)
+        val json = JSONObject(result.manifestJson)
+        assertEquals("CHARACTER", json.getString("packType"))
+        assertEquals(4, json.getInt("version"))
+        assertEquals("Raju", json.getString("name"))
+        assertEquals("HUMAN", json.getString("categoryKind"))
+        assertFalse(json.getBoolean("defaultFrontView"))
+        assertEquals(2, json.getJSONArray("availableViews").length())
+        assertEquals(ViewRigData.MAX_BONE_SCALE.toDouble(), json.getJSONObject("boneScales").getDouble("HEAD"), 0.001)
+
+        // Check exact file path conventions
+        val entryPaths = result.assetEntries.map { it.first }
+        assertTrue(entryPaths.any { it == "assets/part_0_head.png" })
+        assertTrue(entryPaths.any { it == "assets/cbone_0.png" })
+        assertTrue(entryPaths.any { it == "assets/front/part_0_head.png" })
+        assertTrue(entryPaths.any { it == "assets/side/part_0_head.png" })
+        assertTrue(entryPaths.none { it.contains("..") || it.contains("\\") })
+
+        // Verify Scene v1 manifest
+        val sceneJson = JSONObject(ManifestSerializer.buildSceneManifestV1(SceneConfig(name = "Market")))
+        assertEquals("SCENE", sceneJson.getString("packType"))
+        assertEquals(1, sceneJson.getInt("version"))
+        assertEquals("assets/scene_bg.png", sceneJson.getString("assetEntry"))
+
+        // Verify Vehicle config JSON
+        val (vehJsonStr, vehEntries) = ManifestSerializer.buildVehicleConfigJson(
+            VehicleProject(name = "Jeep", bodyAssetId = "body_asset")
+        )
+        val vehJson = JSONObject(vehJsonStr)
+        assertEquals("Jeep", vehJson.getString("name"))
+        assertEquals("body.png", vehJson.getString("bodyImage"))
+        assertTrue(vehEntries.any { it.first == "body.png" })
+    }
+
+    @Test
+    fun rigEngine_chainsChildStartToParentEndWhenResized() {
+        val base = RigTemplates.createProject(StudioCategory.HUMAN).sideView
+            .setBoneScale(BoneId.UPPER_ARM_L, 1.85f)
+            .setBoneRotation(BoneId.UPPER_ARM_L, 35f)
+            .setBoneScale(BoneId.LOWER_ARM_L, 1.4f)
+            .setBoneRotation(BoneId.LOWER_ARM_L, -25f)
+
+        val solved = RigEngine.solveRig(
+            viewRig = base,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 200f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        val upperEnd = solved.bones[BoneId.UPPER_ARM_L]!!.end
+        val lowerStart = solved.bones[BoneId.LOWER_ARM_L]!!.origin
+        assertTrue("LOWER_ARM_L must stay attached to UPPER_ARM_L end", (lowerStart - upperEnd).getDistance() < 0.5f)
+
+        val lowerEnd = solved.bones[BoneId.LOWER_ARM_L]!!.end
+        val handStart = solved.bones[BoneId.HAND_L]!!.origin
+        assertTrue("HAND_L must stay attached to LOWER_ARM_L end", (handStart - lowerEnd).getDistance() < 0.5f)
+    }
+
+    @Test
+    fun rigEngine_endpointDragMovesBoneTipAndChildJointTogether() {
+        val base = RigTemplates.createProject(StudioCategory.HUMAN).sideView
+        val solvedBefore = RigEngine.solveRig(
+            viewRig = base,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        val desiredTip = solvedBefore.bones[BoneId.TORSO]!!.end + Offset(28f, -32f)
+        val (newScale, newRot) = RigEngine.solveEndpointToScaleAndRotation(
+            boneId = BoneId.TORSO,
+            newTipScreenPos = desiredTip,
+            solvedRig = solvedBefore,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+        )!!
+
+        val updated = base.setBoneScale(BoneId.TORSO, newScale).setBoneRotation(BoneId.TORSO, newRot)
+        val solvedAfter = RigEngine.solveRig(
+            viewRig = updated,
+            category = StudioCategory.HUMAN,
+            viewSide = ViewSide.SIDE,
+            anchorOrigin = Offset(200f, 300f),
+            rigHeightPx = 400f,
+            anim = PreviewAnim.IDLE,
+            timeSec = 0f,
+            applyAnimation = false,
+        )
+
+        val torsoAfter = solvedAfter.bones[BoneId.TORSO]!!
+        val neckAfter = solvedAfter.bones[BoneId.NECK]!!
+        assertTrue("TORSO tip should match dragged tip", (torsoAfter.end - desiredTip).getDistance() < 1.0f)
+        assertTrue("NECK origin must stay locked to TORSO tip", (neckAfter.origin - torsoAfter.end).getDistance() < 0.5f)
+        assertTrue(
+            "TORSO start must stay locked",
+            (torsoAfter.origin - solvedBefore.bones[BoneId.TORSO]!!.origin).getDistance() < 0.5f,
+        )
+    }
+}
+
